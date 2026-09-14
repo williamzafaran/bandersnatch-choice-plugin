@@ -8,12 +8,12 @@
         "overview": "Play Black Mirror: Bandersnatch the way it was meant to be experienced. Choice buttons injected into Jellyfin's native player — no separate player page needed.",
         "versions": [
             {
-                "checksum": "42ec6da2688aea1b900d8528f8d50a49",
+                "checksum": "013a1777b5b42c00bace939a93b6cf95",
                 "changelog": " ",
                 "targetAbi": "10.9.0.0",
-                "sourceUrl": "https://github.com/williamzafaran/bandersnatch-choice-plugin/releases/download/v1.0.4/bandersnatch-choice-plugin.zip",
-                "timestamp": "2026-09-07T22:03:11Z",
-                "version": "1.0.4.0"
+                "sourceUrl": "https://github.com/williamzafaran/bandersnatch-choice-plugin/releases/download/v2.0.0/bandersnatch-choice-plugin.zip",
+                "timestamp": "2026-09-14T16:41:09Z",
+                "version": "2.0.0.0"
             }
         ]
     }
