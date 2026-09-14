@@ -83,6 +83,14 @@ let skippedHubs    = 0;
 let skippedNoLabel = 0;
 let skippedBadNext = 0;
 
+/** Resolve a defaultNext ID — return null if it's an nsg-* ref or unknown segment */
+function resolveDefaultNext(rawNext, segs) {
+    if (!rawNext) return null;
+    if (rawNext.startsWith('nsg-')) return null;
+    if (!segs[rawNext]) return null;
+    return rawNext;
+}
+
 for (const [segId, seg] of Object.entries(segments)) {
     const nextIds = seg.next ? Object.keys(seg.next) : [];
 
@@ -119,6 +127,7 @@ for (const [segId, seg] of Object.entries(segments)) {
         startMs:       seg.startTimeMs,
         endMs:         seg.endTimeMs,
         choicePointId: null,     // set below if this becomes a choice point
+        defaultNext:   resolveDefaultNext(seg.defaultNext, segments),
         alternativeOf: []
     };
 

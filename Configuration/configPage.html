@@ -225,6 +225,26 @@
                             Dashboard.processPluginConfigurationUpdateResult();
                             // Re-detect after saving (manual ID may have changed)
                             setTimeout(detectAndShowItem, 300);
+
+                            // Auto-generate chapter marks when a manual ID is set
+                            const savedId = config.ManualItemId;
+                            if (savedId) {
+                                const chapterStatusEl = document.getElementById('chapterStatus');
+                                chapterStatusEl.style.color = '';
+                                chapterStatusEl.textContent = '⏳ Auto-generating chapter marks…';
+                                const url = `${API}/GenerateChapters?itemId=${encodeURIComponent(savedId)}`;
+                                apiPost(url)
+                                    .then(function (r) {
+                                        chapterStatusEl.style.color = '#4caf50';
+                                        chapterStatusEl.textContent =
+                                            `✅ ${r.chaptersWritten} chapter marks generated for "${r.itemName}".`;
+                                    })
+                                    .catch(function () {
+                                        chapterStatusEl.style.color = '#ff9800';
+                                        chapterStatusEl.textContent =
+                                            '⚠️ Chapter generation failed — item may not be in library yet.';
+                                    });
+                            }
                         });
                     });
                 });

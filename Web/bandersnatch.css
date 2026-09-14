@@ -1,12 +1,17 @@
 /* ================================================================
-   bandersnatch.css
+   bandersnatch.css  —  v2.0
    Bandersnatch Interactive Choice Plugin for Jellyfin
-   Styles for the choice overlay and seek prompt overlay.
+
+   New in v2.0:
+    - Custom interactive timeline (seekbar)
+    - Virtual time display
+    - SS* replay variant for choice overlay
+    - Ambiguous-position / forward-cross prompts (reuse seek-card)
    ================================================================ */
 
 /* ----------------------------------------------------------------
    CHOICE OVERLAY
-   Fixed to the bottom of the viewport, above the Jellyfin player.
+   Fixed to the bottom of the viewport, above Jellyfin's OSD.
    ---------------------------------------------------------------- */
 
 .bc-choice-overlay {
@@ -14,16 +19,13 @@
     bottom: 0;
     left: 0;
     right: 0;
-    /* Center contents horizontally */
     display: flex;
     flex-direction: column;
     align-items: center;
-    /* Sit above Jellyfin's OSD (z-index ~1000) but below seek prompt */
     z-index: 10000;
-    /* Don't block pointer events on the underlying player */
     pointer-events: none;
-    /* Breathing room above the player controls bar */
-    padding-bottom: 88px;
+    /* Sits above the custom timeline + Jellyfin controls bar */
+    padding-bottom: 96px;
 }
 
 .bc-choice-panel {
@@ -42,8 +44,7 @@
 }
 
 .bc-choice-btn {
-    /* Frosted-glass dark panel — matches Netflix aesthetic */
-    background: rgba(20, 20, 20, 0.6);
+    background: rgba(20, 20, 20, 0.62);
     color: #ffffff;
     border: 2px solid rgba(255, 255, 255, 0.35);
     padding: 14px 34px;
@@ -51,7 +52,6 @@
     font-weight: 600;
     font-family: inherit;
     letter-spacing: 0.01em;
-    /* Cursor: default — clicking just highlights, doesn't commit */
     cursor: default;
     border-radius: 4px;
     min-width: 200px;
@@ -64,8 +64,6 @@
         border-color 0.18s ease,
         color 0.18s ease,
         transform 0.12s ease;
-
-    /* Fade in when the overlay appears */
     animation: bc-choice-in 0.35s ease both;
 }
 
@@ -77,14 +75,21 @@
 }
 
 @keyframes bc-choice-in {
-    from {
-        opacity: 0;
-        transform: translateY(8px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0);   }
+}
+
+/* ── Replay / dead-end choice variant (SS* segments) ─────────── */
+/* Buttons get a subtle warm red border to signal "this is a branching moment" */
+
+.bc-choice-overlay--replay .bc-choice-btn {
+    border-color: rgba(229, 9, 20, 0.55);
+}
+
+.bc-choice-overlay--replay .bc-choice-btn--highlighted {
+    background: rgba(229, 9, 20, 0.9);
+    border-color: #e50914;
+    color: #ffffff;
 }
 
 /* ── Countdown bar ────────────────────────────────────────────── */
@@ -100,14 +105,18 @@
 
 .bc-countdown-bar {
     height: 100%;
-    width: 100%;          /* shrinks from JS via style.width */
+    width: 100%;
     background: #ffffff;
     border-radius: 2px;
     transition: width 0.25s linear;
 }
 
+.bc-choice-overlay--replay .bc-countdown-bar {
+    background: #e50914;
+}
+
 /* ----------------------------------------------------------------
-   SEEK PROMPT OVERLAY
+   SEEK PROMPT & AMBIGUOUS POSITION OVERLAYS
    Full-screen dark blur — prevents spoilers while paused.
    ---------------------------------------------------------------- */
 
@@ -118,12 +127,9 @@
     align-items: center;
     justify-content: center;
     z-index: 20000;
-
-    /* Heavy dark blur — user can't see what's behind */
     background: rgba(0, 0, 0, 0.78);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-
     animation: bc-overlay-in 0.2s ease;
 }
 
@@ -132,14 +138,12 @@
     to   { opacity: 1; }
 }
 
-/* ── Toast card ───────────────────────────────────────────────── */
-
 .bc-seek-card {
     background: rgba(18, 18, 18, 0.97);
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 8px;
     padding: 36px 44px;
-    max-width: 460px;
+    max-width: 480px;
     width: 90%;
     text-align: center;
     color: #ffffff;
@@ -149,10 +153,11 @@
 
 @keyframes bc-card-in {
     from { opacity: 0; transform: scale(0.96); }
-    to   { opacity: 1; transform: scale(1); }
+    to   { opacity: 1; transform: scale(1);    }
 }
 
-.bc-seek-prompt__msg {
+.bc-seek-prompt__msg,
+.bc-ambiguous__msg {
     font-size: 18px;
     font-weight: 500;
     line-height: 1.55;
@@ -163,6 +168,7 @@
     display: flex;
     gap: 12px;
     justify-content: center;
+    flex-wrap: wrap;
 }
 
 /* ── Seek prompt buttons ──────────────────────────────────────── */
@@ -178,24 +184,128 @@
     transition: opacity 0.15s ease, transform 0.1s ease;
 }
 
-.bc-seek-btn:hover {
-    opacity: 0.85;
-    transform: scale(1.02);
-}
+.bc-seek-btn:hover  { opacity: 0.85; transform: scale(1.02); }
+.bc-seek-btn:active { transform: scale(0.98); }
 
-.bc-seek-btn:active {
-    transform: scale(0.98);
-}
-
-/* Primary (Go Back) — white fill */
+/* Primary (Go Back / Yes, undo / Restart Now) — white fill */
 .bc-seek-prompt__btn--primary {
     background: #ffffff;
     color: #000000;
 }
 
-/* Secondary (Stay Here) — ghost */
+/* Secondary (No, stay) — ghost */
 .bc-seek-prompt__btn--secondary {
     background: rgba(255, 255, 255, 0.1);
     color: #ffffff;
     border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* ----------------------------------------------------------------
+   CUSTOM INTERACTIVE TIMELINE
+   Positioned just above the Jellyfin player control bar.
+   ---------------------------------------------------------------- */
+
+.bc-timeline-container {
+    position: fixed;
+    bottom: 64px;          /* sits above the ~60px Jellyfin controls bar */
+    left: 0;
+    right: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 24px;
+    pointer-events: auto;
+    /* Fade in when plugin activates */
+    animation: bc-overlay-in 0.4s ease;
+}
+
+/* Virtual elapsed-time label */
+.bc-virtual-time {
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 13px;
+    font-family: monospace, monospace;
+    white-space: nowrap;
+    min-width: 58px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.7);
+    user-select: none;
+}
+
+/* Timeline track */
+.bc-timeline {
+    flex: 1;
+    position: relative;
+    height: 4px;
+    cursor: pointer;
+    /* Ghost track */
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 2px;
+}
+
+.bc-timeline:hover {
+    height: 6px;
+    transition: height 0.1s ease;
+}
+
+.bc-timeline:hover .bc-tl-thumb {
+    width: 14px;
+    height: 14px;
+}
+
+/* Individual segment strips */
+.bc-tl-segment {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: 2px;
+}
+
+/* Completed segments — solid white */
+.bc-tl-segment--done {
+    background: rgba(255, 255, 255, 0.85);
+}
+
+/* Current segment — dim background, bright fill inside */
+.bc-tl-segment--current {
+    background: rgba(255, 255, 255, 0.22);
+    overflow: hidden;
+}
+
+/* Progress fill inside the current segment */
+.bc-tl-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    background: #ffffff;
+    border-radius: 2px;
+    will-change: width;
+}
+
+/* Red choice marks at segment boundaries (where user made a decision) */
+.bc-tl-choice-mark {
+    position: absolute;
+    top: -5px;
+    width: 2px;
+    height: 14px;
+    background: #e50914;
+    border-radius: 1px;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+/* Draggable thumb */
+.bc-tl-thumb {
+    position: absolute;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    background: #ffffff;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    cursor: grab;
+    will-change: left;
+    transition: left 0.08s linear, width 0.1s ease, height 0.1s ease;
+    pointer-events: none;  /* drag is handled on container */
 }
