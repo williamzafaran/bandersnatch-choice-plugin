@@ -1,9 +1,9 @@
 /**
  * generate-metadata.js
- * Converts the original SegmentMap.js and choices/en.js assets into
- * the bandersnatch-metadata.json schema used by the Jellyfin plugin.
+ * Converts the original Netflix SegmentMap.js, bandersnatch.js, and choices/en.js
+ * assets into the full v2 bandersnatch-metadata.json schema used by the Jellyfin plugin.
  *
- * Run from the repo root:
+ * Run from the repo root (with assets/ temporarily present):
  *   node generate-metadata.js
  */
 
@@ -14,169 +14,157 @@ const path = require('path');
 
 const assetsDir = path.join(__dirname, 'assets');
 
-// If the assets directory doesn't exist, the existing Web/bandersnatch-metadata.json
-// is already complete and up-to-date. This script only needs to run when you have
-// the original Netflix SegmentMap.js / choices/en.js available locally.
 if (!fs.existsSync(assetsDir)) {
     console.log('ℹ️  assets/ directory not found — skipping regeneration.');
     console.log('   The existing Web/bandersnatch-metadata.json is already complete.');
     process.exit(0);
 }
 
-// SegmentMap.js declares a global: SegmentMap = { ... }
+// SegmentMap.js declares global SegmentMap
 let SegmentMap;
 {
     const raw = fs.readFileSync(path.join(assetsDir, 'SegmentMap.js'), 'utf8');
-    // eslint-disable-next-line no-new-func
-    const fn = new Function('SegmentMap', raw + '; return SegmentMap;');
-    SegmentMap = fn(undefined);
-    if (!SegmentMap) {
-        const sandboxed = {};
-        new Function('global', raw).call(sandboxed, sandboxed);
-        SegmentMap = sandboxed.SegmentMap;
-    }
+    const sandboxed = {};
+    new Function(raw + '\nthis.SegmentMap = SegmentMap;').call(sandboxed);
+    SegmentMap = sandboxed.SegmentMap;
 }
 
-// choices/en.js declares: en = { ... }
+// bandersnatch.js declares global bandersnatch
+let bv;
+{
+    const raw = fs.readFileSync(path.join(assetsDir, 'bandersnatch.js'), 'utf8');
+    const sandboxed = {};
+    new Function(raw + '\nthis.bandersnatch = bandersnatch;').call(sandboxed);
+    bv = sandboxed.bandersnatch.videos['80988062'].interactiveVideoMoments.value;
+}
+
+// choices/en.js declares global en
 let choiceLabels;
 {
     const raw = fs.readFileSync(path.join(assetsDir, 'choices', 'en.js'), 'utf8');
     const sandboxed = {};
-    new Function('global', raw + '\nthis.en = en;').call(sandboxed);
+    new Function(raw + '\nthis.en = en;').call(sandboxed);
     choiceLabels = sandboxed.en ?? {};
 }
 
-// ── Quality-label check ───────────────────────────────────────────────────────
+// ── Helpers ──────────────────────────────────────────────────────────────────
 
-/**
- * Returns true if 'text' looks like a real human-readable button label
- * rather than a raw segment ID or internal reference.
- *
- * Segment IDs contain digits (1A, 3Vfs), underscores (8B_Variant2),
- * or start with 'nsg-'. Real labels are English words/phrases.
- */
-function isQualityLabel(text, fallbackId) {
-    if (!text || text === fallbackId) return false;
-    if (/^\d/.test(text))          return false; // STARTS with digit → segment ID (1A, 3Vfs)
-    if (text.startsWith('nsg-'))   return false; // internal NSG reference
-    if (text.includes('_'))        return false; // 8B_Variant2-style ID
-    return true;
-}
+const DEFAULT_DURATION_MS = 18734000;
+const rawSegments = SegmentMap.segments;
+const rawMoments  = bv.momentsBySegment ?? {};
 
-// ── Build output schema ──────────────────────────────────────────────────────
-
-const out = {
-    version: 1,
-    detection: {
-        titleContains: 'Bandersnatch',
-        durationMs: 18734000,
-        durationToleranceMs: 60000
-    },
-    segments:     {},
-    choicePoints: {},
-    stateFlags:   {}
-};
-
-const segments = SegmentMap.segments;
-
-let skippedHubs    = 0;
-let skippedNoLabel = 0;
-let skippedBadNext = 0;
-
-/** Resolve a defaultNext ID — return null if it's an nsg-* ref or unknown segment */
-function resolveDefaultNext(rawNext, segs) {
+function resolveDefaultNext(rawNext) {
     if (!rawNext) return null;
     if (rawNext.startsWith('nsg-')) return null;
-    if (!segs[rawNext]) return null;
+    if (!rawSegments[rawNext]) return null;
     return rawNext;
 }
 
-for (const [segId, seg] of Object.entries(segments)) {
-    const nextIds = seg.next ? Object.keys(seg.next) : [];
+// ── Build full schema ────────────────────────────────────────────────────────
 
-    // ── Strict choice-point criteria ────────────────────────────────────────
-    //
-    // Real user-facing choices in Bandersnatch are always binary (2 options)
-    // with equal weights (50/50). Hub / transition segments have many options
-    // (10-15) with small weights (5-7) and should not show as choice UI.
-    //
-    // We enforce:
-    //   1. Exactly 2 next options
-    //   2. Both weights ≥ 25 (equal-weight binary choice)
-    //   3. Both target segment IDs exist in the SegmentMap (no nsg-* or Variant refs)
-    //   4. At least one option resolves to a quality human-readable label in en.js
+const out = {
+    version: 2,
+    initialSegment: SegmentMap.initialSegment || '1A',
+    detection: {
+        titleContains: 'Bandersnatch',
+        durationMs: DEFAULT_DURATION_MS,
+        durationToleranceMs: 60000
+    },
+    initialState:  bv.stateHistory  ?? {},
+    preconditions: bv.preconditions ?? {},
+    segmentGroups: bv.segmentGroups ?? {},
+    segments:      {}
+};
 
-    const isCandidate = (() => {
-        if (nextIds.length !== 2) { skippedHubs++;    return false; }
+let momentCount     = 0;
+let impressionCount = 0;
+let actionCount     = 0;
 
-        const weights = Object.values(seg.next).map(n =>
-            typeof n === 'object' ? (n.weight ?? 0) : (n ?? 0));
-        if (weights.some(w => w < 25)) { skippedHubs++; return false; }
+for (const [segId, seg] of Object.entries(rawSegments)) {
+    const segMomentsRaw = (rawMoments[segId] ?? []).slice().sort((a, b) => a.startMs - b.startMs);
+    const enSegLabels   = choiceLabels[segId] ?? {};
 
-        if (!nextIds.every(id => segments[id])) { skippedBadNext++; return false; }
+    const impressions = [];
+    const moments     = [];
+    const actions     = [];
 
-        return true;
-    })();
+    for (const m of segMomentsRaw) {
+        // 1. State impression triggers (e.g. notification:playbackImpression)
+        if (!m.choices && m.impressionData?.type === 'userState' && m.impressionData?.data?.persistent) {
+            impressions.push({
+                startMs:      m.startMs,
+                endMs:        m.endMs,
+                precondition: m.precondition ?? null,
+                set:          m.impressionData.data.persistent
+            });
+            impressionCount++;
+            continue;
+        }
 
-    // Resolve interaction zone for timing
-    const zones     = seg.ui?.interactionZones ?? [];
-    const appearMs  = zones.length > 0 ? zones[0][0] : null;
-    const zoneEndMs = zones.length > 0 ? zones[0][1] : null;
+        // 2. Notification actions (e.g. exitToPostPlay in 0cr1/0cr2/0Cr4)
+        if (m.type === 'notification:action' && m.action) {
+            actions.push({
+                startMs: m.startMs,
+                endMs:   m.endMs,
+                type:    m.action.type
+            });
+            actionCount++;
+            continue;
+        }
 
-    out.segments[segId] = {
-        startMs:       seg.startTimeMs,
-        endMs:         seg.endTimeMs,
-        choicePointId: null,     // set below if this becomes a choice point
-        defaultNext:   resolveDefaultNext(seg.defaultNext, segments),
-        alternativeOf: []
-    };
+        // 3. Interactive choice moments (scene:cs_bs, scene:interstitialPostPlay_v2, scene:cs_bs_phone)
+        if (m.choices && m.choices.length > 0) {
+            const isPhone = m.type === 'scene:cs_bs_phone';
+            const options = m.choices.map((c, idx) => {
+                const defaultPhoneText = c.code ? `DIAL ${c.code}` : 'WRONG NUMBER';
+                const label = enSegLabels[c.id]
+                    ?? c.text
+                    ?? (isPhone ? defaultPhoneText : null)
+                    ?? c.id
+                    ?? `Option ${idx + 1}`;
+                const set   = (c.impressionData?.type === 'userState' && c.impressionData?.data?.persistent)
+                    ? c.impressionData.data.persistent
+                    : null;
 
-    if (!isCandidate) continue;
+                return {
+                    id:            c.id ?? null,
+                    text:          label,
+                    nextSegmentId: c.segmentId && rawSegments[c.segmentId] ? c.segmentId : null,
+                    sg:            c.sg ?? null,
+                    code:          c.code ?? null,
+                    set
+                };
+            });
 
-    // Resolve button labels from en.js
-    const labels = choiceLabels[segId] ?? {};
+            const momentSet = (m.impressionData?.type === 'userState' && m.impressionData?.data?.persistent)
+                ? m.impressionData.data.persistent
+                : null;
 
-    const options = nextIds.map((nextId, i) => {
-        // First try exact match on nextId key, then fall back to i-th label by position
-        const text = labels[nextId]
-            ?? labels[Object.keys(labels)[i]]
-            ?? nextId;           // last resort: raw segment ID
-
-        return {
-            text,
-            nextSegmentId: nextId,
-            isDefault:     nextId === seg.defaultNext
-        };
-    });
-
-    // Require at least one option to have a genuine human-readable label.
-    // This filters out segments where label lookup fails entirely.
-    const hasQualityLabel = options.some(o => isQualityLabel(o.text, o.nextSegmentId));
-    if (!hasQualityLabel) {
-        skippedNoLabel++;
-        continue;
+            moments.push({
+                id:                 m.id ?? segId,
+                type:               m.type,
+                appearMs:           isPhone ? (m.uiDisplayMS ?? m.startMs) : m.startMs,
+                endMs:              m.endMs,
+                immediate:          !(m.config?.disableImmediateSceneTransition ?? true),
+                defaultChoiceIndex: typeof m.defaultChoiceIndex === 'number' ? m.defaultChoiceIndex : 0,
+                precondition:       m.precondition ?? null,
+                code:               m.inputConfig?.sequence ?? null,
+                set:                momentSet,
+                options
+            });
+            momentCount++;
+        }
     }
 
-    // For any option that lacks a quality label, provide a generic fallback
-    // rather than showing the raw segment ID on the button.
-    options.forEach((o, i) => {
-        if (!isQualityLabel(o.text, o.nextSegmentId)) {
-            o.text = `Option ${i + 1}`;
-        }
-    });
-
-    // Put the default option first so arrow-key navigation starts there
-    options.sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
-
-    // Mark the segment as having a choice point
-    out.segments[segId].choicePointId = segId;
-
-    out.choicePoints[segId] = {
-        label:        labels[segId] ?? segId,   // descriptive label for logging
-        appearMs:     appearMs  ?? Math.max(0, seg.endTimeMs - 15000),
-        segmentEndMs: zoneEndMs ?? seg.endTimeMs,
-        requiredState: {},
-        options
+    out.segments[segId] = {
+        startMs:     seg.startTimeMs,
+        // Keep non-nullable numeric endMs (IDNT has undefined endTimeMs in SegmentMap)
+        endMs:       typeof seg.endTimeMs === 'number' ? seg.endTimeMs : DEFAULT_DURATION_MS,
+        defaultNext: resolveDefaultNext(seg.defaultNext),
+        hasGroup:    segId in (bv.segmentGroups ?? {}),
+        impressions,
+        moments,
+        actions
     };
 }
 
@@ -185,13 +173,15 @@ for (const [segId, seg] of Object.entries(segments)) {
 const outPath = path.join(__dirname, 'Web', 'bandersnatch-metadata.json');
 fs.writeFileSync(outPath, JSON.stringify(out, null, 2), 'utf8');
 
-const segCount    = Object.keys(out.segments).length;
-const choiceCount = Object.keys(out.choicePoints).length;
+const segCount = Object.keys(out.segments).length;
+const sgCount  = Object.keys(out.segmentGroups).length;
+const pcCount  = Object.keys(out.preconditions).length;
 
-console.log(`✅ Generated bandersnatch-metadata.json`);
-console.log(`   Segments:            ${segCount}`);
-console.log(`   Choice points kept:  ${choiceCount}`);
-console.log(`   Skipped (hubs):      ${skippedHubs}`);
-console.log(`   Skipped (bad nexts): ${skippedBadNext}`);
-console.log(`   Skipped (no label):  ${skippedNoLabel}`);
-console.log(`   Output:              ${outPath}`);
+console.log(`✅ Generated bandersnatch-metadata.json (v2 full graph)`);
+console.log(`   Segments:       ${segCount}`);
+console.log(`   Choice moments: ${momentCount}`);
+console.log(`   Impressions:    ${impressionCount}`);
+console.log(`   Actions:        ${actionCount}`);
+console.log(`   SegmentGroups:  ${sgCount}`);
+console.log(`   Preconditions:  ${pcCount}`);
+console.log(`   Output:         ${outPath}`);

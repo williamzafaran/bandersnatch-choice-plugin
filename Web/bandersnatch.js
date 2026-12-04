@@ -1,15 +1,14 @@
 /**
- * bandersnatch.js  —  v2.0
+ * bandersnatch.js  —  v2.1
  * Bandersnatch Interactive Choice Plugin for Jellyfin
  *
- * New in v2.0:
- *  - Segment tracking: knows which segment is playing at all times
- *  - Auto dead-end transitions via defaultNext (SS* replay flows work like Netflix)
- *  - Custom interactive timeline showing story history with choice marks
- *  - Virtual elapsed-time display (sum of segments actually watched)
- *  - Rewritten seek detection: forward-cross → 5-sec auto-redirect; backward-cross → undo prompt
- *  - Ambiguous-position restart (5-sec countdown when state is lost)
- *  - SS* replay segments styled distinctly in choice overlay
+ * Full Netflix-faithful state engine & timeline:
+ *  - All 250 segments & 174 choice moments (story, SS and S replay/postplay, 6A/6B phone keypad)
+ *  - Evaluates all 62 persistent state variables (p_*), 241 preconditions, 111 segmentGroups, 108 playbackImpressions
+ *  - Honors immediate vs non-immediate transitions and multi-moment / in-segment choices (2B, 2Bp1, 2Bt1, 7D)
+ *  - Custom interactive timeline with history, choice marks, virtual elapsed time, and multi-step drag undo
+ *  - Restores exact stateSnapshots on undo so branches never get stuck on stale flags
+ *  - Seek forward/backward crossing guards + race-condition lock + ambiguous-resume detection
  */
 
 (function () {
@@ -23,7 +22,7 @@
     const TITLE_KEY      = 'bandersnatch';
     const DURATION_MS    = 18_734_000;          // expected full-cut length
     const DURATION_TOL   = 60_000;              // ±60 s tolerance
-    const MIN_SEEK_DELTA = 2;                   // seconds — ignore micro-seeks
+    const MIN_SEEK_DELTA = 2;                   // seconds — ignore micro-seeks inside same segment
 
     // ================================================================
     // STATE
@@ -34,6 +33,7 @@
     let isActive      = false;
     let currentItemId = null;
     let video         = null;
+    let videoAppearedAt = 0;
 
     // Seek tracking
     let previousTime   = 0;
@@ -41,37 +41,55 @@
     let seekStartTime  = 0;
     let pluginSeeking  = false;   // suppress seek detection on plugin-driven seeks
 
-    // Choice state
-    let activeChoicePoint = null;
+    // Choice / moment state
+    let activeMoment      = null; // { segId, momentIdx, ...moment }
     let highlightedIndex  = 0;
+    let phoneDigits       = [];
+    let phoneChoiceIdx    = null; // resolved option index once 5 digits entered
 
-    // Segment tracking (new in v2.0)
+    // Per-segment-visit tracking (cleared on transition / undo / restart)
+    let appliedImpressions = new Set();
+    let completedMoments   = new Set();
+
+    // Segment & state-machine tracking
     let currentSegmentId  = null;
-    /** @type {Array<{segmentId:string, startMs:number, endMs:number, choicePointId:string|null, choiceMade:string|null, appearMs:number|null}>} */
+    let stateFlags        = {};
+    let currentEntryState = {};
+    /**
+     * @type {Array<{
+     *   segmentId: string,
+     *   startMs: number,
+     *   endMs: number,
+     *   choiceMade: string|null,
+     *   appearMs: number|null,
+     *   entryState: Object,
+     *   beforeChoiceState: Object
+     * }>}
+     */
     let segmentHistory    = [];
-    let isTransitioning   = false;  // guard against double-fires during transitions
-    let isShowingPrompt   = false;  // suppress choice/segment checks while a prompt is up
-
-    // Session state (persisted)
-    let sessionState = { currentSegmentId: '1A', segmentHistory: [], stateFlags: {} };
+    let isTransitioning   = false;
+    let transitionTimer   = null;
+    let isShowingPrompt   = false;
+    let promptTimer       = null;
 
     // DOM references
-    let choiceOverlayEl   = null;
-    let choiceButtonsEl   = null;
-    let countdownBarEl    = null;
-    let seekPromptEl      = null;
-    let ambiguousPromptEl = null;
+    let choiceOverlayEl     = null;
+    let choiceButtonsEl     = null;
+    let countdownBarEl      = null;
+    let seekPromptEl        = null;
+    let ambiguousPromptEl   = null;
     let timelineContainerEl = null;
 
-    let domObserver = null;
-    let controlsObserver = null;  // watches player DOM to re-hide native seekbar
+    let domObserver      = null;
+    let controlsObserver = null;
+    let styleInjected    = false;
 
     // ================================================================
     // ENTRY POINT
     // ================================================================
 
     function init() {
-        console.log('[Bandersnatch] Plugin v2.0 loaded — watching for video.');
+        console.log('[Bandersnatch] Plugin v2.1 loaded — watching for video.');
         domObserver = new MutationObserver(onDOMChange);
         domObserver.observe(document.body, { childList: true, subtree: true });
         onDOMChange();
@@ -92,6 +110,7 @@
 
     async function onVideoAppeared(videoEl) {
         video = videoEl;
+        videoAppearedAt = Date.now();
         console.log('[Bandersnatch] Video element found — resolving item ID.');
 
         let itemId = null;
@@ -111,7 +130,7 @@
             return;
         }
 
-        console.log('[Bandersnatch] ✅ Bandersnatch detected — activating interactive mode.');
+        console.log('[Bandersnatch] Bandersnatch detected — activating interactive mode.');
         currentItemId = itemId;
 
         metadata = await fetchMetadata();
@@ -123,18 +142,39 @@
         startControlsObserver();
 
         isActive = true;
+        verifyInitialPlaybackPosition();
         console.log('[Bandersnatch] Active. Segment:', currentSegmentId);
     }
 
     function onVideoRemoved() {
         console.log('[Bandersnatch] Video removed — deactivating.');
         isActive = false;
+        isSeeking = false;
+        pluginSeeking = false;
+        isTransitioning = false;
+        isShowingPrompt = false;
+        clearTimeout(transitionTimer);
+        clearInterval(promptTimer);
+        transitionTimer = null;
+        promptTimer = null;
+
+        document.removeEventListener('keydown', onChoiceKeyDown, true);
+        if (video) {
+            video.removeEventListener('timeupdate', onTimeUpdate);
+            video.removeEventListener('seeking',    onSeeking);
+            video.removeEventListener('seeked',     onSeeked);
+        }
+
         video = null;
         currentItemId = null;
         metadata = null;
-        activeChoicePoint = null;
+        activeMoment = null;
         currentSegmentId = null;
         segmentHistory = [];
+        stateFlags = {};
+        currentEntryState = {};
+        appliedImpressions.clear();
+        completedMoments.clear();
         controlsObserver?.disconnect();
         removeOverlays();
     }
@@ -173,8 +213,12 @@
         return null;
     }
 
+    function normalizeId(id) {
+        return (id ?? '').replace(/-/g, '').toLowerCase();
+    }
+
     function isBandersnatch(item) {
-        if (pluginConfig.manualItemId && item.Id === pluginConfig.manualItemId) return true;
+        if (pluginConfig.manualItemId && normalizeId(item.Id) === normalizeId(pluginConfig.manualItemId)) return true;
         if (!pluginConfig.autoDetect) return false;
         const titleOk = (item.Name ?? '').toLowerCase().includes(TITLE_KEY);
         const durMs   = (item.RunTimeTicks ?? 0) / 10_000;
@@ -209,10 +253,18 @@
     }
 
     // ================================================================
-    // SESSION STATE
+    // SESSION STATE & PRECONDITION EVALUATOR
     // ================================================================
 
     function stateKey() { return `bc_state_v2_${currentItemId}`; }
+
+    function cloneState(obj) {
+        return JSON.parse(JSON.stringify(obj || {}));
+    }
+
+    function initialStateSnapshot() {
+        return cloneState(metadata?.initialState ?? {});
+    }
 
     function loadSessionState() {
         try {
@@ -221,9 +273,12 @@
                 const p = JSON.parse(stored);
                 if (p.currentSegmentId && Array.isArray(p.segmentHistory)
                     && metadata.segments[p.currentSegmentId]) {
-                    currentSegmentId = p.currentSegmentId;
-                    segmentHistory   = p.segmentHistory;
-                    sessionState     = p;
+                    currentSegmentId  = p.currentSegmentId;
+                    segmentHistory    = p.segmentHistory;
+                    stateFlags        = { ...initialStateSnapshot(), ...(p.stateFlags ?? {}) };
+                    currentEntryState = cloneState(p.currentEntryState ?? stateFlags);
+                    appliedImpressions.clear();
+                    completedMoments.clear();
                     console.log('[Bandersnatch] Session resumed at', currentSegmentId);
                     buildTimeline();
                     return;
@@ -235,26 +290,107 @@
 
     function saveSessionState() {
         try {
-            sessionState = { currentSegmentId, segmentHistory, stateFlags: sessionState.stateFlags ?? {} };
-            localStorage.setItem(stateKey(), JSON.stringify(sessionState));
+            const payload = {
+                currentSegmentId,
+                segmentHistory,
+                stateFlags,
+                currentEntryState
+            };
+            localStorage.setItem(stateKey(), JSON.stringify(payload));
         } catch { /* ignore */ }
     }
 
     function resetToStart() {
-        currentSegmentId = '1A';
-        segmentHistory   = [];
-        sessionState     = { currentSegmentId: '1A', segmentHistory: [], stateFlags: {} };
+        currentSegmentId  = metadata?.initialSegment || '1A';
+        segmentHistory    = [];
+        stateFlags        = initialStateSnapshot();
+        currentEntryState = cloneState(stateFlags);
+        appliedImpressions.clear();
+        completedMoments.clear();
         saveSessionState();
         buildTimeline();
         console.log('[Bandersnatch] Session reset to start.');
     }
 
-    function meetsRequiredState(req) {
-        if (!req || Object.keys(req).length === 0) return true;
-        for (const [k, v] of Object.entries(req)) {
-            if ((sessionState.stateFlags ?? {})[k] !== v) return false;
+    function isTimeInsideSegment(timeSec, segId, toleranceSec = 3) {
+        const seg = metadata?.segments?.[segId];
+        if (!seg) return false;
+        const ms = timeSec * 1000;
+        const tol = toleranceSec * 1000;
+        return ms >= seg.startMs - tol && ms <= seg.endMs + tol;
+    }
+
+    function verifyInitialPlaybackPosition() {
+        if (!video || !currentSegmentId) return;
+        const cur = video.currentTime;
+        // Fresh start at 0:00 while old session history existed -> treat as fresh run
+        if (cur < 2 && currentSegmentId !== (metadata?.initialSegment || '1A')) {
+            resetToStart();
+            return;
         }
+        // Resumed mid-file outside tracked segment (e.g. different device / cleared storage / Jellyfin resume)
+        if (cur > 2 && !isTimeInsideSegment(cur, currentSegmentId, 3)) {
+            showAmbiguousPrompt();
+        }
+    }
+
+    /** Evaluates an inner AST expression node (where strings are literal values, not precondition names) */
+    function evalAst(node, state) {
+        if (node === null || node === undefined) return true;
+        if (typeof node === 'boolean' || typeof node === 'string' || typeof node === 'number') return node;
+        if (!Array.isArray(node)) return true;
+
+        const op = node[0];
+        if (op === 'persistentState') return state[node[1]];
+        if (op === 'not') return !evalAst(node[1], state);
+        if (op === 'and') return node.slice(1).every(c => !!evalAst(c, state));
+        if (op === 'or')  return node.slice(1).some(c => !!evalAst(c, state));
+        // eslint-disable-next-line eqeqeq
+        if (op === 'eql') return evalAst(node[1], state) == evalAst(node[2], state);
         return true;
+    }
+
+    /** Evaluates a named precondition (string key) or inline AST precondition */
+    function evalCondition(cond, state) {
+        if (cond === null || cond === undefined) return true;
+        if (typeof cond === 'string') {
+            const ref = metadata?.preconditions?.[cond];
+            return ref !== undefined ? !!evalAst(ref, state) : false;
+        }
+        return !!evalAst(cond, state);
+    }
+
+    /** Resolves a Netflix segmentGroup dynamically using current stateFlags */
+    function resolveSegmentGroup(sgName, state, visited = new Set()) {
+        if (!sgName || visited.has(sgName)) return null;
+        visited.add(sgName);
+
+        const entries = metadata?.segmentGroups?.[sgName];
+        if (!entries) return null;
+
+        for (const item of entries) {
+            if (typeof item === 'string') {
+                const pc = metadata?.preconditions?.[item];
+                if (pc !== undefined && !evalCondition(pc, state)) continue;
+                if (metadata.segments[item]) return item;
+                continue;
+            }
+            if (item.precondition && !evalCondition(item.precondition, state)) continue;
+            if (item.segmentGroup) {
+                const sub = resolveSegmentGroup(item.segmentGroup, state, visited);
+                if (sub) return sub;
+            } else if (item.segment && metadata.segments[item.segment]) {
+                return item.segment;
+            }
+        }
+        return null;
+    }
+
+    function applyStateSet(setObj) {
+        if (!setObj) return;
+        for (const [k, v] of Object.entries(setObj)) {
+            stateFlags[k] = v;
+        }
     }
 
     // ================================================================
@@ -262,14 +398,13 @@
     // ================================================================
 
     /**
-     * Core transition function — moves playback to a new segment.
-     * Pushes the CURRENT segment to history before changing.
+     * Moves playback to a new segment, recording the departing segment in history.
      *
-     * @param {string}      nextId        - target segment ID
+     * @param {string} nextId
      * @param {'choice'|'auto'|'restart'} reason
-     * @param {string|null} choiceMadeId  - nextSegmentId chosen (null for auto-transitions)
+     * @param {{ choiceMade?: string|null, appearMs?: number|null, beforeChoiceState?: Object }} [meta]
      */
-    function transitionToSegment(nextId, reason, choiceMadeId = null) {
+    function transitionToSegment(nextId, reason, meta = {}) {
         if (isTransitioning) return;
         if (!metadata.segments[nextId]) {
             console.warn('[Bandersnatch] Unknown segment:', nextId);
@@ -277,54 +412,92 @@
         }
 
         isTransitioning = true;
+        clearTimeout(transitionTimer);
 
-        // Push DEPARTING segment to history
         if (currentSegmentId) {
             const curSeg = metadata.segments[currentSegmentId];
-            const cpId   = curSeg?.choicePointId ?? null;
-            const cp     = cpId ? metadata.choicePoints[cpId] : null;
             segmentHistory.push({
-                segmentId:    currentSegmentId,
-                startMs:      curSeg?.startMs  ?? 0,
-                endMs:        curSeg?.endMs    ?? 0,
-                choicePointId: cpId,
-                choiceMade:   choiceMadeId,
-                appearMs:     cp?.appearMs ?? null
+                segmentId:         currentSegmentId,
+                startMs:           curSeg?.startMs ?? 0,
+                endMs:             curSeg?.endMs   ?? 0,
+                choiceMade:        meta.choiceMade ?? null,
+                appearMs:          meta.appearMs   ?? null,
+                entryState:        cloneState(currentEntryState),
+                beforeChoiceState: cloneState(meta.beforeChoiceState ?? currentEntryState)
             });
         }
 
-        currentSegmentId = nextId;
+        currentSegmentId  = nextId;
+        currentEntryState = cloneState(stateFlags);
+        appliedImpressions.clear();
+        completedMoments.clear();
+
+        hideChoiceOverlay();
         pluginSeeking = true;
         video.currentTime = metadata.segments[nextId].startMs / 1000;
 
-        hideChoiceOverlay();
         buildTimeline();
         saveSessionState();
 
         console.log(`[Bandersnatch] → ${nextId} (${reason})`);
-        setTimeout(() => { isTransitioning = false; }, 300);
+
+        // Fallback clear if browser drops seeked event on buffer edge
+        transitionTimer = setTimeout(() => {
+            isTransitioning = false;
+            pluginSeeking   = false;
+        }, 5000);
     }
 
-    /** Called every timeupdate — auto-transition when a linear segment ends */
-    function checkSegmentEnd() {
-        if (!currentSegmentId || isTransitioning || activeChoicePoint || isShowingPrompt) return;
-        const seg = metadata.segments[currentSegmentId];
-        if (!seg?.defaultNext) return;
-        if (video.currentTime * 1000 < seg.endMs - 100) return;
-
-        console.log(`[Bandersnatch] Segment ${currentSegmentId} ended → auto → ${seg.defaultNext}`);
-        transitionToSegment(seg.defaultNext, 'auto', null);
-    }
-
-    /** Undo the last recorded user choice and return to its choice-timer start */
-    function undoToLastChoice() {
-        let lastIdx = -1;
-        for (let i = segmentHistory.length - 1; i >= 0; i--) {
-            if (segmentHistory[i].choiceMade !== null) { lastIdx = i; break; }
+    /** Evaluates dynamic routing or static defaultNext when a segment reaches its end */
+    function resolveNextSegmentAtEnd(segId) {
+        const seg = metadata?.segments?.[segId];
+        if (!seg) return null;
+        if (seg.hasGroup) {
+            const resolved = resolveSegmentGroup(segId, stateFlags);
+            if (resolved) return resolved;
         }
+        return seg.defaultNext ?? null;
+    }
 
-        if (lastIdx === -1) {
-            // No recorded choice — restart the whole movie
+    function checkImpressions(currentTimeMs) {
+        const seg = metadata?.segments?.[currentSegmentId];
+        if (!seg?.impressions?.length) return;
+
+        let changed = false;
+        seg.impressions.forEach((imp, idx) => {
+            if (appliedImpressions.has(idx)) return;
+            if (currentTimeMs >= imp.startMs && currentTimeMs < imp.endMs) {
+                appliedImpressions.add(idx);
+                if (!imp.precondition || evalCondition(imp.precondition, stateFlags)) {
+                    applyStateSet(imp.set);
+                    changed = true;
+                }
+            }
+        });
+        if (changed) saveSessionState();
+    }
+
+    function checkSegmentEnd() {
+        if (!currentSegmentId || isTransitioning || activeMoment || isShowingPrompt || isSeeking || pluginSeeking) return;
+        const seg = metadata.segments[currentSegmentId];
+        if (!seg) return;
+
+        // Do not auto-end while a branching choice moment hasn't elapsed yet
+        if (Math.round(video.currentTime * 1000) < seg.endMs - 100) return;
+
+        const nextId = resolveNextSegmentAtEnd(currentSegmentId);
+        if (!nextId) return; // Terminal (IDNT) — let video finish naturally
+
+        console.log(`[Bandersnatch] Segment ${currentSegmentId} ended → auto → ${nextId}`);
+        transitionToSegment(nextId, 'auto', { choiceMade: null, appearMs: null });
+    }
+
+    /**
+     * Rewinds playback & choice log back to `targetHistIdx` in `segmentHistory`.
+     * Restores exact `beforeChoiceState` so future state flags never leak.
+     */
+    function undoToHistoryIndex(targetHistIdx) {
+        if (targetHistIdx < 0 || targetHistIdx >= segmentHistory.length) {
             resetToStart();
             pluginSeeking = true;
             video.currentTime = 0;
@@ -332,18 +505,41 @@
             return;
         }
 
-        const entry = segmentHistory[lastIdx];
-        segmentHistory   = segmentHistory.slice(0, lastIdx); // remove that entry + everything after
+        const entry      = segmentHistory[targetHistIdx];
+        segmentHistory   = segmentHistory.slice(0, targetHistIdx);
         currentSegmentId = entry.segmentId;
 
+        stateFlags        = cloneState(entry.beforeChoiceState ?? entry.entryState ?? initialStateSnapshot());
+        currentEntryState = cloneState(entry.entryState ?? stateFlags);
+        appliedImpressions.clear();
+        completedMoments.clear();
+
         const targetMs = entry.appearMs ?? entry.startMs;
+        hideChoiceOverlay();
         pluginSeeking = true;
         video.currentTime = targetMs / 1000;
         video.play();
 
         buildTimeline();
         saveSessionState();
-        console.log(`[Bandersnatch] Undone to ${currentSegmentId} @ ${targetMs}ms`);
+        console.log(`[Bandersnatch] Undone to ${currentSegmentId} @ ${targetMs}ms (history len: ${segmentHistory.length})`);
+    }
+
+    function findLastChoiceHistoryIndex() {
+        for (let i = segmentHistory.length - 1; i >= 0; i--) {
+            if (segmentHistory[i].choiceMade !== null) return i;
+        }
+        return -1;
+    }
+
+    /** Returns the final moment in `seg` that branches to another segment (if any) */
+    function getBranchingMoment(seg) {
+        if (!seg?.moments?.length) return null;
+        for (let i = seg.moments.length - 1; i >= 0; i--) {
+            const m = seg.moments[i];
+            if (m.options?.some(o => o.nextSegmentId || o.sg)) return m;
+        }
+        return null;
     }
 
     // ================================================================
@@ -365,45 +561,76 @@
         isSeeking = false;
 
         if (pluginSeeking) {
-            pluginSeeking = false;
-            previousTime  = video.currentTime;
+            pluginSeeking   = false;
+            isTransitioning = false;
+            clearTimeout(transitionTimer);
+            previousTime    = video.currentTime;
             return;
         }
 
         if (!isActive || isShowingPrompt || !currentSegmentId) return;
 
-        const cur   = video.currentTime;
-        const delta = Math.abs(cur - seekStartTime);
-        if (delta < MIN_SEEK_DELTA) return;
+        const cur = video.currentTime;
+        const seg = metadata.segments[currentSegmentId];
+        if (!seg) { showAmbiguousPrompt(); return; }
 
-        const seg            = metadata.segments[currentSegmentId];
-        if (!seg)            { showAmbiguousPrompt(); return; }
-
-        const segStartSec    = seg.startMs / 1000;
-        const segEndSec      = seg.endMs   / 1000;
-        const seekedForward  = cur > seekStartTime;
-
-        if (seekedForward && cur > segEndSec) {
-            // Crossed the end of the current segment (missed choice point)
-            const cpId    = seg.choicePointId;
-            const cp      = cpId ? metadata.choicePoints[cpId] : null;
-            const returnTo = cp ? cp.appearMs / 1000 : segStartSec;
-            showForwardCrossPrompt(returnTo);
-        } else if (!seekedForward && cur < segStartSec) {
-            // Crossed back before the current segment started
-            showUndoChoicePrompt('seek');
+        // Handle Jellyfin async server-side auto-resume right after player mount
+        if (Date.now() - videoAppearedAt < 3000 && seekStartTime < 1 && cur > 5 && !isTimeInsideSegment(cur, currentSegmentId, 3)) {
+            showAmbiguousPrompt();
+            return;
         }
-        // Small seek within current segment — allowed freely, no prompt
+
+        const segStartSec   = seg.startMs / 1000;
+        const segEndSec     = seg.endMs   / 1000;
+        const seekedForward = cur > seekStartTime;
+        const delta         = Math.abs(cur - seekStartTime);
+        const branchMoment  = getBranchingMoment(seg);
+
+        // 1. Forward seek crossed segment end (or landed in final 200ms over an active choice)
+        if (seekedForward && (cur > segEndSec || (branchMoment && cur >= (branchMoment.endMs / 1000) - 0.2))) {
+            hideChoiceOverlay();
+            const returnTo = branchMoment
+                ? branchMoment.appearMs / 1000
+                : Math.max(segStartSec, Math.min(seekStartTime, segEndSec - 3));
+            showForwardCrossPrompt(returnTo);
+            return;
+        }
+
+        // 2. Backward seek crossed segment start
+        if (!seekedForward && cur < segStartSec) {
+            hideChoiceOverlay();
+            const lastChoiceIdx = findLastChoiceHistoryIndex();
+            showUndoChoicePrompt('seek', lastChoiceIdx, 1);
+            return;
+        }
+
+        // 3. Seek stayed inside current segment — reset moments whose appearMs is ahead of new cursor
+        if (delta >= MIN_SEEK_DELTA || !seekedForward) {
+            const curMs = Math.round(cur * 1000);
+            seg.moments?.forEach((m, idx) => {
+                if (m.appearMs > curMs) completedMoments.delete(idx);
+            });
+            if (activeMoment && (curMs < activeMoment.appearMs || curMs >= activeMoment.endMs)) {
+                hideChoiceOverlay();
+            }
+            previousTime = cur;
+        }
     }
 
     function onTimeUpdate() {
         if (!isSeeking) previousTime = video.currentTime;
         if (!isActive)  return;
 
-        checkChoiceWindow();
-        checkSegmentEnd();
         updateTimelineFill();
         updateVirtualTime();
+
+        // Guard against race conditions when seeks or transitions are in flight
+        if (isSeeking || pluginSeeking || isTransitioning || isShowingPrompt) return;
+
+        const currentTimeMs = Math.round(video.currentTime * 1000);
+        checkImpressions(currentTimeMs);
+        checkChoiceWindow(currentTimeMs);
+        checkSegmentEnd();
     }
 
     // ================================================================
@@ -411,24 +638,26 @@
     // ================================================================
 
     /**
-     * Forward seek crossed segment end.
+     * Forward seek crossed segment end / decision point.
      * 5-second auto-redirect, single button to go back immediately.
      */
     function showForwardCrossPrompt(returnToSec) {
         video.pause();
         isShowingPrompt = true;
+        clearInterval(promptTimer);
 
         const msgEl  = seekPromptEl.querySelector('.bc-seek-prompt__msg');
         const btnPri = seekPromptEl.querySelector('.bc-seek-prompt__btn--primary');
         const btnSec = seekPromptEl.querySelector('.bc-seek-prompt__btn--secondary');
 
-        btnSec.style.display = 'none'; // no "stay here" for forward cross
+        btnSec.style.display = 'none';
 
         let cd = 5;
         msgEl.textContent = `You skipped a choice point. Taking you back in ${cd}s…`;
 
         const doReturn = () => {
-            clearInterval(timer);
+            clearInterval(promptTimer);
+            promptTimer = null;
             seekPromptEl.style.display = 'none';
             isShowingPrompt = false;
             btnSec.style.display = '';
@@ -437,7 +666,7 @@
             video.play();
         };
 
-        const timer = setInterval(() => {
+        promptTimer = setInterval(() => {
             cd--;
             msgEl.textContent = `You skipped a choice point. Taking you back in ${cd}s…`;
             if (cd <= 0) doReturn();
@@ -452,19 +681,29 @@
     }
 
     /**
-     * Backward seek crossed segment start.
-     * YES → undo last choice; NO → jump to current segment's start.
+     * Backward seek or timeline drag into history.
+     * YES -> undo back to targetHistIdx (or restart if -1); NO -> stay in current segment.
+     *
      * @param {'seek'|'drag'} source
+     * @param {number} targetHistIdx
+     * @param {number} choicesCount
      */
-    function showUndoChoicePrompt(source) {
+    function showUndoChoicePrompt(source, targetHistIdx, choicesCount) {
         video.pause();
         isShowingPrompt = true;
+        clearInterval(promptTimer);
 
         const msgEl  = seekPromptEl.querySelector('.bc-seek-prompt__msg');
         const btnPri = seekPromptEl.querySelector('.bc-seek-prompt__btn--primary');
         const btnSec = seekPromptEl.querySelector('.bc-seek-prompt__btn--secondary');
 
-        msgEl.textContent    = 'Undo your last choice?';
+        if (targetHistIdx < 0) {
+            msgEl.textContent = 'Go back to the beginning of the movie?';
+        } else if (choicesCount > 1) {
+            msgEl.textContent = `Go back here and undo your last ${choicesCount} choices?`;
+        } else {
+            msgEl.textContent = 'Undo your last choice?';
+        }
         btnSec.style.display = '';
 
         const newPri = btnPri.cloneNode(true);
@@ -472,23 +711,31 @@
         btnPri.replaceWith(newPri);
         btnSec.replaceWith(newSec);
 
-        newPri.textContent = '← Yes, undo choice';
+        newPri.textContent = targetHistIdx < 0
+            ? '← Yes, restart'
+            : (choicesCount > 1 ? '← Yes, undo & go back' : '← Yes, undo choice');
         newSec.textContent = 'No, stay →';
 
         newPri.addEventListener('click', () => {
             seekPromptEl.style.display = 'none';
             isShowingPrompt = false;
-            undoToLastChoice();
+            undoToHistoryIndex(targetHistIdx);
         });
 
         newSec.addEventListener('click', () => {
             seekPromptEl.style.display = 'none';
             isShowingPrompt = false;
             if (source === 'seek') {
-                // Backward seek already moved video — put them at current segment's start
+                // Backward seek moved cursor before current segment — jump to start of current segment
                 const seg = metadata.segments[currentSegmentId];
+                stateFlags = cloneState(currentEntryState);
+                appliedImpressions.clear();
+                completedMoments.clear();
                 pluginSeeking = true;
                 video.currentTime = (seg?.startMs ?? 0) / 1000;
+            } else {
+                // Drag preview moved thumb visually — restore it immediately
+                updateTimelineFill();
             }
             video.play();
         });
@@ -497,21 +744,24 @@
     }
 
     /**
-     * Video position is ambiguous (resumed mid-file with no tracked state).
+     * Video position is ambiguous (resumed mid-file with no matching tracked state).
      * 5-second countdown then restart from beginning.
      */
     function showAmbiguousPrompt() {
         video.pause();
         isShowingPrompt = true;
+        clearInterval(promptTimer);
+        hideChoiceOverlay();
 
         const msgEl = ambiguousPromptEl.querySelector('.bc-ambiguous__msg');
         const btn   = ambiguousPromptEl.querySelector('.bc-ambiguous__btn');
 
         let cd = 5;
-        msgEl.textContent = `Story position lost. Restarting in ${cd}s…`;
+        msgEl.textContent = `Story position is ambiguous. Restarting in ${cd}s…`;
 
         const doRestart = () => {
-            clearInterval(timer);
+            clearInterval(promptTimer);
+            promptTimer = null;
             ambiguousPromptEl.style.display = 'none';
             isShowingPrompt = false;
             resetToStart();
@@ -520,9 +770,9 @@
             video.play();
         };
 
-        const timer = setInterval(() => {
+        promptTimer = setInterval(() => {
             cd--;
-            msgEl.textContent = `Story position lost. Restarting in ${cd}s…`;
+            msgEl.textContent = `Story position is ambiguous. Restarting in ${cd}s…`;
             if (cd <= 0) doRestart();
         }, 1000);
 
@@ -537,80 +787,161 @@
     // CHOICE WINDOW DETECTION
     // ================================================================
 
-    function checkChoiceWindow() {
+    function checkChoiceWindow(currentTimeMs) {
         if (!metadata || !currentSegmentId || isShowingPrompt) return;
-
-        const currentTimeMs = video.currentTime * 1000;
-        const seg           = metadata.segments[currentSegmentId];
-        const cpId          = seg?.choicePointId;
-        if (!cpId) {
-            if (activeChoicePoint) hideChoiceOverlay();
+        const seg = metadata.segments[currentSegmentId];
+        const moments = seg?.moments;
+        if (!moments?.length) {
+            if (activeMoment) hideChoiceOverlay();
             return;
         }
 
-        const cp = metadata.choicePoints[cpId];
-        if (!cp || !meetsRequiredState(cp.requiredState)) {
-            if (activeChoicePoint) hideChoiceOverlay();
-            return;
-        }
-
-        const inWindow = currentTimeMs >= cp.appearMs && currentTimeMs < cp.segmentEndMs;
-        const pastEnd  = currentTimeMs >= cp.segmentEndMs;
-
-        if (inWindow) {
-            if (activeChoicePoint?.id !== cpId) {
-                showChoiceOverlay(cpId, cp);
-            } else {
-                updateCountdown(cp.segmentEndMs - currentTimeMs, cp.segmentEndMs - cp.appearMs);
+        // If an active moment has elapsed, commit it
+        if (activeMoment && activeMoment.segId === currentSegmentId) {
+            if (currentTimeMs >= activeMoment.endMs) {
+                commitActiveMoment();
+                return;
             }
-        } else if (pastEnd && activeChoicePoint?.id === cpId) {
-            commitChoice();
-        } else if (!inWindow && activeChoicePoint) {
+            if (currentTimeMs >= activeMoment.appearMs) {
+                updateCountdown(activeMoment.endMs - currentTimeMs, activeMoment.endMs - activeMoment.appearMs);
+                return;
+            }
             hideChoiceOverlay();
         }
+
+        // Otherwise check if cursor entered any incomplete moment
+        for (let i = 0; i < moments.length; i++) {
+            if (completedMoments.has(i)) continue;
+            const m = moments[i];
+            if (m.precondition && !evalCondition(m.precondition, stateFlags)) continue;
+            if (currentTimeMs >= m.appearMs && currentTimeMs < m.endMs) {
+                showChoiceOverlay(currentSegmentId, i, m);
+                return;
+            }
+        }
     }
 
     // ================================================================
-    // CHOICE OVERLAY
+    // CHOICE OVERLAY (BUTTONS & PHONE KEYPAD)
     // ================================================================
 
-    /** SS* and S37* segments are replay/dead-end split-screen moments */
     function isReplaySegment(segId) {
-        return /^SS/i.test(segId) || /^S3[0-9]/i.test(segId);
+        return /^SS/i.test(segId) || /^S\d/i.test(segId);
     }
 
-    function showChoiceOverlay(cpId, cp) {
-        activeChoicePoint = { id: cpId, ...cp };
-        highlightedIndex  = 0;
+    function showChoiceOverlay(segId, momentIdx, m) {
+        activeMoment = { segId, momentIdx, ...m };
+        const opts = m.options ?? [];
+        highlightedIndex = Math.max(0, Math.min(opts.length - 1, m.defaultChoiceIndex ?? 0));
+        phoneDigits    = [];
+        phoneChoiceIdx = null;
 
-        const isReplay = isReplaySegment(cpId);
-
+        const isReplay = isReplaySegment(segId);
         choiceButtonsEl.innerHTML = '';
-        cp.options.forEach((opt, i) => {
-            const btn = document.createElement('button');
-            btn.className = 'bc-choice-btn' + (i === 0 ? ' bc-choice-btn--highlighted' : '');
-            btn.textContent = opt.text;
-            btn.setAttribute('aria-label', opt.text);
-            btn.dataset.index = String(i);
-            btn.addEventListener('mouseenter', () => setHighlight(i));
-            btn.addEventListener('click',      () => setHighlight(i));
-            choiceButtonsEl.appendChild(btn);
-        });
 
-        updateCountdown(cp.segmentEndMs - video.currentTime * 1000, cp.segmentEndMs - cp.appearMs);
+        if (m.type === 'scene:cs_bs_phone') {
+            renderPhoneKeypad(m);
+        } else {
+            opts.forEach((opt, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'bc-choice-btn' + (i === highlightedIndex ? ' bc-choice-btn--highlighted' : '');
+                btn.textContent = opt.text;
+                btn.setAttribute('aria-label', opt.text);
+                btn.dataset.index = String(i);
+                btn.addEventListener('mouseenter', () => setHighlight(i));
+                btn.addEventListener('click', () => {
+                    setHighlight(i);
+                    if (m.immediate) {
+                        commitActiveMoment();
+                    }
+                });
+                choiceButtonsEl.appendChild(btn);
+            });
+        }
 
-        // Visual variant for replay / dead-end moments
+        if (m.set) {
+            applyStateSet(m.set);
+            saveSessionState();
+        }
+
+        updateCountdown(m.endMs - Math.round(video.currentTime * 1000), m.endMs - m.appearMs);
         choiceOverlayEl.classList.toggle('bc-choice-overlay--replay', isReplay);
         choiceOverlayEl.style.display = 'flex';
 
-        document.addEventListener('keydown', onChoiceKeyDown);
-        console.log(`[Bandersnatch] Choice overlay: "${cp.label}" (${isReplay ? 'replay' : 'story'})`);
+        document.addEventListener('keydown', onChoiceKeyDown, true);
+        console.log(`[Bandersnatch] Choice overlay: ${segId}#${momentIdx} (${m.type}, imm=${!!m.immediate})`);
+    }
+
+    function renderPhoneKeypad(m) {
+        const wrap = document.createElement('div');
+        wrap.className = 'bc-phone-wrap';
+
+        const display = document.createElement('div');
+        display.id = 'bc-phone-display';
+        display.className = 'bc-phone-display';
+        wrap.appendChild(display);
+
+        const pad = document.createElement('div');
+        pad.className = 'bc-phone-pad';
+        for (let d = 0; d <= 9; d++) {
+            const key = document.createElement('button');
+            key.className = 'bc-phone-key';
+            key.textContent = String(d);
+            key.addEventListener('click', () => enterPhoneDigit(String(d), m));
+            pad.appendChild(key);
+        }
+        const back = document.createElement('button');
+        back.className = 'bc-phone-key bc-phone-key--back';
+        back.textContent = '⌫';
+        back.setAttribute('aria-label', 'Backspace');
+        back.addEventListener('click', () => {
+            if (phoneChoiceIdx !== null || phoneDigits.length === 0) return;
+            phoneDigits.pop();
+            updatePhoneDisplay();
+        });
+        pad.appendChild(back);
+
+        wrap.appendChild(pad);
+        choiceButtonsEl.appendChild(wrap);
+        updatePhoneDisplay();
+    }
+
+    function enterPhoneDigit(digit, m) {
+        if (!activeMoment || activeMoment.type !== 'scene:cs_bs_phone') return;
+        if (phoneChoiceIdx !== null || phoneDigits.length >= 5) return;
+
+        phoneDigits.push(digit);
+        updatePhoneDisplay();
+
+        if (phoneDigits.length === 5) {
+            const entered = phoneDigits.join('');
+            const expected = m.code || '20541';
+            phoneChoiceIdx = entered === expected ? 0 : 1;
+            const display = document.getElementById('bc-phone-display');
+            if (display) {
+                display.classList.add(entered === expected ? 'bc-phone-display--match' : 'bc-phone-display--wrong');
+            }
+            console.log(`[Bandersnatch] Phone dialed ${entered} (match=${entered === expected})`);
+        }
+    }
+
+    function updatePhoneDisplay() {
+        const display = document.getElementById('bc-phone-display');
+        if (!display) return;
+        const slots = [];
+        for (let i = 0; i < 5; i++) {
+            slots.push(phoneDigits[i] ?? '–');
+        }
+        display.textContent = slots.join(' ');
     }
 
     function hideChoiceOverlay() {
-        choiceOverlayEl.style.display = 'none';
-        activeChoicePoint = null;
-        document.removeEventListener('keydown', onChoiceKeyDown);
+        if (choiceOverlayEl) choiceOverlayEl.style.display = 'none';
+        if (choiceButtonsEl) choiceButtonsEl.innerHTML = '';
+        activeMoment = null;
+        phoneDigits = [];
+        phoneChoiceIdx = null;
+        document.removeEventListener('keydown', onChoiceKeyDown, true);
     }
 
     function setHighlight(index) {
@@ -620,45 +951,105 @@
     }
 
     function onChoiceKeyDown(e) {
-        if (!activeChoicePoint) return;
-        const count = activeChoicePoint.options.length;
+        if (!activeMoment) return;
+
+        if (activeMoment.type === 'scene:cs_bs_phone') {
+            if (/^[0-9]$/.test(e.key)) {
+                e.preventDefault();
+                e.stopPropagation();
+                enterPhoneDigit(e.key, activeMoment);
+            } else if (e.key === 'Backspace' && phoneChoiceIdx === null && phoneDigits.length > 0) {
+                e.preventDefault();
+                e.stopPropagation();
+                phoneDigits.pop();
+                updatePhoneDisplay();
+            }
+            return;
+        }
+
+        const count = activeMoment.options.length;
         if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-            e.preventDefault(); setHighlight((highlightedIndex + 1) % count);
+            e.preventDefault();
+            e.stopPropagation();
+            if (count > 1) setHighlight((highlightedIndex + 1) % count);
         } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-            e.preventDefault(); setHighlight((highlightedIndex - 1 + count) % count);
+            e.preventDefault();
+            e.stopPropagation();
+            if (count > 1) setHighlight((highlightedIndex - 1 + count) % count);
+        } else if (e.key === 'Enter' && activeMoment.immediate) {
+            e.preventDefault();
+            e.stopPropagation();
+            commitActiveMoment();
         }
     }
 
     function updateCountdown(remainingMs, totalMs) {
-        if (!activeChoicePoint) return;
+        if (!activeMoment || totalMs <= 0) return;
         const f = Math.max(0, Math.min(1, remainingMs / totalMs));
         countdownBarEl.style.width = `${f * 100}%`;
     }
 
-    function commitChoice() {
-        if (!activeChoicePoint) return;
+    function commitActiveMoment() {
+        if (!activeMoment) return;
 
-        const opts     = activeChoicePoint.options;
-        const selected = opts[highlightedIndex] ?? opts.find(o => o.isDefault) ?? opts[0];
+        const m = activeMoment;
+        const opts = m.options;
+        const idx = m.type === 'scene:cs_bs_phone'
+            ? (phoneChoiceIdx ?? m.defaultChoiceIndex ?? 1)
+            : highlightedIndex;
+        const selected = opts[idx] ?? opts[m.defaultChoiceIndex ?? 0] ?? opts[0];
 
-        if (!metadata.segments[selected.nextSegmentId]) {
-            console.error('[Bandersnatch] Unknown target segment:', selected.nextSegmentId);
+        if (!selected) {
             hideChoiceOverlay();
             return;
         }
 
-        console.log(`[Bandersnatch] Commit: "${selected.text}" → ${selected.nextSegmentId}`);
-        transitionToSegment(selected.nextSegmentId, 'choice', selected.nextSegmentId);
+        // Resolve target segment (direct segmentId OR dynamic segmentGroup)
+        let targetSegId = selected.nextSegmentId ?? null;
+        if (!targetSegId && selected.sg) {
+            targetSegId = resolveSegmentGroup(selected.sg, stateFlags);
+        }
+
+        // In-segment non-navigating prompt (e.g. 2B "NO" or 7D "YES" / "FUCK YEAH")
+        if (!targetSegId) {
+            completedMoments.add(m.momentIdx);
+            applyStateSet(selected.set);
+            saveSessionState();
+            hideChoiceOverlay();
+            console.log(`[Bandersnatch] In-segment choice "${selected.text}" (continuing ${m.segId})`);
+            return;
+        }
+
+        if (!metadata.segments[targetSegId]) {
+            console.error('[Bandersnatch] Unknown target segment:', targetSegId);
+            hideChoiceOverlay();
+            return;
+        }
+
+        // Snapshot stateFlags right BEFORE applying this choice's impressions
+        const beforeChoiceState = cloneState(stateFlags);
+        applyStateSet(selected.set);
+
+        console.log(`[Bandersnatch] Commit: "${selected.text}" → ${targetSegId}`);
+        transitionToSegment(targetSegId, 'choice', {
+            choiceMade: targetSegId,
+            appearMs: m.appearMs,
+            beforeChoiceState
+        });
     }
 
     // ================================================================
     // CUSTOM TIMELINE (SEEKBAR)
     // ================================================================
 
-    /**
-     * (Re)builds the custom interactive timeline from segmentHistory + currentSegment.
-     * Called after every transition and on startup.
-     */
+    function getSegDurationMs(seg) {
+        if (!seg) return 0;
+        const end = typeof seg.endMs === 'number' && seg.endMs > seg.startMs
+            ? seg.endMs
+            : ((video?.duration ? video.duration * 1000 : DURATION_MS));
+        return Math.max(1000, end - seg.startMs);
+    }
+
     function buildTimeline() {
         const tlEl = document.getElementById('bc-timeline');
         if (!tlEl || !currentSegmentId) return;
@@ -666,19 +1057,17 @@
         const curSeg = metadata.segments[currentSegmentId];
         if (!curSeg) return;
 
-        // Total virtual duration = sum of history durations + current segment duration
         let histMs = 0;
-        for (const e of segmentHistory) histMs += e.endMs - e.startMs;
-        const curDur  = curSeg.endMs - curSeg.startMs;
+        for (const e of segmentHistory) histMs += Math.max(0, e.endMs - e.startMs);
+        const curDur  = getSegDurationMs(curSeg);
         const totalMs = histMs + curDur;
         if (totalMs <= 0) return;
 
         tlEl.innerHTML = '';
         let offsetPct  = 0;
 
-        // ── History segments (completed, fully filled) ───────────────
         for (const entry of segmentHistory) {
-            const dur      = entry.endMs - entry.startMs;
+            const dur      = Math.max(0, entry.endMs - entry.startMs);
             const widthPct = (dur / totalMs) * 100;
 
             const segEl = document.createElement('div');
@@ -686,7 +1075,6 @@
             segEl.style.cssText = `left:${offsetPct.toFixed(4)}%;width:${widthPct.toFixed(4)}%`;
             tlEl.appendChild(segEl);
 
-            // Red choice mark at boundary where user made a decision
             if (entry.choiceMade !== null) {
                 const markEl = document.createElement('div');
                 markEl.className = 'bc-tl-choice-mark';
@@ -697,7 +1085,6 @@
             offsetPct += widthPct;
         }
 
-        // ── Current segment (partially filled) ──────────────────────
         const curWidthPct = (curDur / totalMs) * 100;
         const curSegEl = document.createElement('div');
         curSegEl.className = 'bc-tl-segment bc-tl-segment--current';
@@ -709,7 +1096,6 @@
         curSegEl.appendChild(fillEl);
         tlEl.appendChild(curSegEl);
 
-        // ── Draggable thumb ──────────────────────────────────────────
         const thumbEl = document.createElement('div');
         thumbEl.id = 'bc-tl-thumb';
         thumbEl.className = 'bc-tl-thumb';
@@ -718,45 +1104,58 @@
         updateTimelineFill();
     }
 
-    /** Updates fill width + thumb position every timeupdate — cheap DOM write */
     function updateTimelineFill() {
         const fillEl  = document.getElementById('bc-tl-fill');
         const thumbEl = document.getElementById('bc-tl-thumb');
-        if (!fillEl || !thumbEl || !currentSegmentId) return;
+        if (!fillEl || !thumbEl || !currentSegmentId || !video) return;
 
         const curSeg = metadata.segments[currentSegmentId];
         if (!curSeg) return;
 
-        const posInSeg = (video.currentTime * 1000) - curSeg.startMs;
-        const segDur   = curSeg.endMs - curSeg.startMs;
+        const posInSeg = Math.max(0, (video.currentTime * 1000) - curSeg.startMs);
+        const segDur   = getSegDurationMs(curSeg);
         const f        = Math.max(0, Math.min(1, posInSeg / segDur));
         fillEl.style.width = `${(f * 100).toFixed(2)}%`;
 
-        // Thumb in overall timeline
         let histMs = 0;
-        for (const e of segmentHistory) histMs += e.endMs - e.startMs;
+        for (const e of segmentHistory) histMs += Math.max(0, e.endMs - e.startMs);
         const totalMs      = histMs + segDur;
-        const thumbFrac    = (histMs + posInSeg) / totalMs;
+        const thumbFrac    = Math.max(0, Math.min(1, (histMs + Math.min(posInSeg, segDur)) / totalMs));
         thumbEl.style.left = `${(thumbFrac * 100).toFixed(2)}%`;
     }
 
-    // ── Timeline drag ────────────────────────────────────────────────
-
     function initTimelineDrag() {
-        const container = document.getElementById('bc-timeline-container');
-        if (!container) return;
-        container.addEventListener('mousedown', e => {
-            if (!isActive || !currentSegmentId) return;
-            e.preventDefault();
+        const tlEl = document.getElementById('bc-timeline');
+        if (!tlEl) return;
 
-            const onMove = ev => updateThumbPreview(ev.clientX);
-            const onUp   = ev => {
-                document.removeEventListener('mousemove', onMove);
-                commitTimelineDrag(ev.clientX);
+        const startDrag = clientX => {
+            if (!isActive || !currentSegmentId || isShowingPrompt) return;
+            updateThumbPreview(clientX);
+
+            const onMouseMove = ev => updateThumbPreview(ev.clientX);
+            const onTouchMove = ev => {
+                if (ev.touches?.[0]) updateThumbPreview(ev.touches[0].clientX);
             };
-            document.addEventListener('mousemove', onMove);
-            document.addEventListener('mouseup', onUp, { once: true });
-        });
+            const finishDrag = finalX => {
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('touchmove', onTouchMove);
+                document.removeEventListener('mouseup', onMouseUp);
+                document.removeEventListener('touchend', onTouchEnd);
+                commitTimelineDrag(finalX);
+            };
+            const onMouseUp = ev => finishDrag(ev.clientX);
+            const onTouchEnd = ev => finishDrag(ev.changedTouches?.[0]?.clientX ?? clientX);
+
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('touchmove', onTouchMove, { passive: true });
+            document.addEventListener('mouseup', onMouseUp, { once: true });
+            document.addEventListener('touchend', onTouchEnd, { once: true });
+        };
+
+        tlEl.addEventListener('mousedown', e => { e.preventDefault(); startDrag(e.clientX); });
+        tlEl.addEventListener('touchstart', e => {
+            if (e.touches?.[0]) startDrag(e.touches[0].clientX);
+        }, { passive: true });
     }
 
     function updateThumbPreview(clientX) {
@@ -765,7 +1164,8 @@
         if (!tlEl || !thumbEl) return;
 
         const rect = tlEl.getBoundingClientRect();
-        const f    = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        if (rect.width <= 0) return;
+        const f = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
         thumbEl.style.left = `${(f * 100).toFixed(2)}%`;
     }
 
@@ -774,14 +1174,14 @@
         let cumMs = 0;
         for (let i = 0; i < segmentHistory.length; i++) {
             const e = segmentHistory[i];
-            const dur = e.endMs - e.startMs;
+            const dur = Math.max(0, e.endMs - e.startMs);
             model.push({ segId: e.segmentId, histIdx: i, startMs: cumMs, endMs: cumMs + dur, isCurrent: false });
             cumMs += dur;
         }
         if (currentSegmentId) {
             const seg = metadata.segments[currentSegmentId];
             if (seg) {
-                const dur = seg.endMs - seg.startMs;
+                const dur = getSegDurationMs(seg);
                 model.push({ segId: currentSegmentId, histIdx: -1, startMs: cumMs, endMs: cumMs + dur, isCurrent: true });
             }
         }
@@ -792,26 +1192,63 @@
         const tlEl = document.getElementById('bc-timeline');
         if (!tlEl || !currentSegmentId) return;
 
-        const rect    = tlEl.getBoundingClientRect();
-        const f       = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        const model   = buildTimelineModel();
+        const rect = tlEl.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const f     = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const model = buildTimelineModel();
         if (!model.length) return;
 
-        const totalMs = model[model.length - 1].endMs;
+        const totalMs  = model[model.length - 1].endMs;
         const targetMs = f * totalMs;
-
-        const entry = model.find(e => targetMs <= e.endMs) ?? model[model.length - 1];
+        const entry    = model.find(e => targetMs <= e.endMs) ?? model[model.length - 1];
 
         if (entry.isCurrent) {
-            // Scrub within current segment — allow freely
-            const seg = metadata.segments[entry.segId];
-            const targetVideoMs = seg.startMs + (targetMs - entry.startMs);
+            const seg          = metadata.segments[entry.segId];
+            const branchMoment = getBranchingMoment(seg);
+            let targetVideoMs  = seg.startMs + (targetMs - entry.startMs);
+
+            // Prevent dragging to 100% / past the choice end and bypassing a decision point
+            if (branchMoment && targetVideoMs >= branchMoment.endMs - 500) {
+                targetVideoMs = branchMoment.appearMs;
+            } else if (!branchMoment && targetVideoMs >= seg.endMs - 500) {
+                targetVideoMs = Math.max(seg.startMs, seg.endMs - 1500);
+            }
+
+            // Re-enable any in-segment moments ahead of targetVideoMs
+            seg.moments?.forEach((m, idx) => {
+                if (m.appearMs > targetVideoMs) completedMoments.delete(idx);
+            });
+            if (activeMoment && (targetVideoMs < activeMoment.appearMs || targetVideoMs >= activeMoment.endMs)) {
+                hideChoiceOverlay();
+            }
+
             pluginSeeking = true;
             video.currentTime = targetVideoMs / 1000;
-        } else {
-            // Dragged into history → undo choice prompt
-            showUndoChoicePrompt('drag');
+            updateTimelineFill();
+            updateVirtualTime();
+            return;
         }
+
+        // Dragged into history -> resolve exact choice to rewind to
+        let targetChoiceIdx = -1;
+        for (let i = entry.histIdx; i < segmentHistory.length; i++) {
+            if (segmentHistory[i].choiceMade !== null) {
+                targetChoiceIdx = i;
+                break;
+            }
+        }
+        if (targetChoiceIdx === -1) {
+            targetChoiceIdx = findLastChoiceHistoryIndex();
+        }
+
+        let choicesToUndo = 0;
+        if (targetChoiceIdx >= 0) {
+            for (let i = targetChoiceIdx; i < segmentHistory.length; i++) {
+                if (segmentHistory[i].choiceMade !== null) choicesToUndo++;
+            }
+        }
+
+        showUndoChoicePrompt('drag', targetChoiceIdx, choicesToUndo);
     }
 
     // ================================================================
@@ -820,10 +1257,10 @@
 
     function updateVirtualTime() {
         const el = document.getElementById('bc-virtual-time');
-        if (!el || !currentSegmentId) return;
+        if (!el || !currentSegmentId || !video) return;
 
         let ms = 0;
-        for (const e of segmentHistory) ms += e.endMs - e.startMs;
+        for (const e of segmentHistory) ms += Math.max(0, e.endMs - e.startMs);
         const seg = metadata.segments[currentSegmentId];
         if (seg) ms += Math.max(0, (video.currentTime * 1000) - seg.startMs);
 
@@ -831,9 +1268,9 @@
     }
 
     function formatMs(ms) {
-        const s = Math.floor(ms / 1000);
-        const h = Math.floor(s / 3600);
-        const m = Math.floor((s % 3600) / 60);
+        const s   = Math.floor(ms / 1000);
+        const h   = Math.floor(s / 3600);
+        const m   = Math.floor((s % 3600) / 60);
         const sec = s % 60;
         return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
     }
@@ -848,21 +1285,21 @@
         controlsObserver.observe(document.body, { childList: true, subtree: true });
     }
 
-    let styleInjected = false;
     function injectHideStyles() {
         if (styleInjected) return;
         const player = document.querySelector('.videoPlayerContainer, .htmlVideoPlayer');
         if (!player) return;
 
-        // Inject a <style> tag once
         const s = document.createElement('style');
         s.id = 'bc-hide-native';
         s.textContent = `
-            /* Bandersnatch plugin — hide native seekbar & time display */
+            /* Bandersnatch plugin — hide native seekbar & raw file timestamps */
             .videoPlayerContainer .sliderContainer,
             .videoPlayerContainer .osdPositionSlider,
+            .videoPlayerContainer .osdPositionSliderContainer,
             .videoPlayerContainer .playerPositionSlider,
             .videoPlayerContainer [data-type="positionSlider"],
+            .videoPlayerContainer .osdTimeText,
             .videoPlayerContainer .currentTime,
             .videoPlayerContainer .duration,
             .videoPlayerContainer .runtime,
@@ -934,10 +1371,7 @@
         document.body.appendChild(ambiguousPromptEl);
         document.body.appendChild(timelineContainerEl);
 
-        // Drag interaction
         initTimelineDrag();
-
-        // Build initial timeline
         buildTimeline();
     }
 

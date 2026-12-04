@@ -307,5 +307,76 @@
     cursor: grab;
     will-change: left;
     transition: left 0.08s linear, width 0.1s ease, height 0.1s ease;
-    pointer-events: none;  /* drag is handled on container */
+    pointer-events: none;  /* drag is handled on #bc-timeline */
 }
+
+/* ----------------------------------------------------------------
+   PHONE KEYPAD UI (Segments 6A / 6B)
+   ---------------------------------------------------------------- */
+
+.bc-phone-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    animation: bc-choice-in 0.35s ease both;
+}
+
+.bc-phone-display {
+    font-family: monospace, monospace;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.25em;
+    color: #ffffff;
+    background: rgba(20, 20, 20, 0.78);
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    border-radius: 4px;
+    padding: 8px 20px;
+    min-width: 220px;
+    text-align: center;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+.bc-phone-display--match {
+    border-color: #4caf50;
+    color: #4caf50;
+}
+
+.bc-phone-display--wrong {
+    border-color: #e50914;
+    color: #e50914;
+}
+
+.bc-phone-pad {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 440px;
+}
+
+.bc-phone-key {
+    width: 40px;
+    height: 40px;
+    font-size: 16px;
+    font-weight: 600;
+    font-family: inherit;
+    color: #ffffff;
+    background: rgba(20, 20, 20, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.12s ease, transform 0.1s ease;
+}
+
+.bc-phone-key:hover {
+    background: rgba(255, 255, 255, 0.9);
+    color: #000000;
+    transform: scale(1.06);
+}
+
+.bc-phone-key--back {
+    width: 48px;
+}
+
