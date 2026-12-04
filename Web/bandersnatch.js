@@ -83,6 +83,7 @@
     let domObserver      = null;
     let controlsObserver = null;
     let styleInjected    = false;
+    let appearanceToken  = 0;
 
     // ================================================================
     // ENTRY POINT
@@ -92,6 +93,8 @@
         console.log('[Bandersnatch] Plugin v2.1 loaded — watching for video.');
         domObserver = new MutationObserver(onDOMChange);
         domObserver.observe(document.body, { childList: true, subtree: true });
+        document.addEventListener('fullscreenchange', mountOverlaysToHost);
+        document.addEventListener('webkitfullscreenchange', mountOverlaysToHost);
         onDOMChange();
     }
 
@@ -109,6 +112,7 @@
     }
 
     async function onVideoAppeared(videoEl) {
+        const myToken = ++appearanceToken;
         video = videoEl;
         videoAppearedAt = Date.now();
         console.log('[Bandersnatch] Video element found — resolving item ID.');
@@ -116,15 +120,18 @@
         let itemId = null;
         for (let i = 0; i < 6; i++) {
             await sleep(500);
-            itemId = await resolveCurrentItemId(video);
+            if (myToken !== appearanceToken || video !== videoEl) return;
+            itemId = await resolveCurrentItemId(videoEl);
             if (itemId) break;
         }
         if (!itemId) { console.warn('[Bandersnatch] Item ID unresolved — giving up.'); return; }
 
         pluginConfig = await fetchPluginConfig();
+        if (myToken !== appearanceToken || video !== videoEl) return;
         if (!pluginConfig.enabled) { console.log('[Bandersnatch] Disabled in settings.'); return; }
 
         const item = await fetchItemDetails(itemId);
+        if (myToken !== appearanceToken || video !== videoEl) return;
         if (!item || !isBandersnatch(item)) {
             console.log('[Bandersnatch] Not Bandersnatch — skipping.');
             return;
@@ -134,7 +141,8 @@
         currentItemId = itemId;
 
         metadata = await fetchMetadata();
-        if (!metadata) { console.error('[Bandersnatch] Metadata load failed.'); return; }
+        if (myToken !== appearanceToken || video !== videoEl) return;
+        if (!metadata || !metadata.segments) { console.error('[Bandersnatch] Metadata load failed.'); return; }
 
         loadSessionState();
         createOverlays();
@@ -148,6 +156,7 @@
 
     function onVideoRemoved() {
         console.log('[Bandersnatch] Video removed — deactivating.');
+        appearanceToken++;
         isActive = false;
         isSeeking = false;
         pluginSeeking = false;
@@ -192,22 +201,34 @@
         const hashId = (window.location.hash + window.location.search)
             .match(/[?&#]id=([a-f0-9]{32})/i)?.[1];
         if (hashId) return hashId;
+
+        const uid = (() => {
+            try { return window.ApiClient?.getCurrentUserId?.() ?? null; } catch { return null; }
+        })();
+        const pickSessionItem = sessions => {
+            if (!Array.isArray(sessions)) return null;
+            if (uid) {
+                const own = sessions.find(s => normalizeId(s.UserId) === normalizeId(uid) && s.NowPlayingItem?.Id);
+                if (own) return own.NowPlayingItem.Id;
+            }
+            return sessions.find(s => s.NowPlayingItem?.Id)?.NowPlayingItem?.Id ?? null;
+        };
+
         try {
-            if (window.ApiClient) {
+            if (window.ApiClient?.getSessions) {
                 const sessions = await window.ApiClient.getSessions();
-                const mine = sessions?.find(s => s.NowPlayingItem?.Id);
-                if (mine?.NowPlayingItem?.Id) return mine.NowPlayingItem.Id;
+                const found = pickSessionItem(sessions);
+                if (found) return found;
             }
         } catch { /* no getSessions */ }
         try {
             const headers = {};
             const tok = getAuthToken();
-            if (tok) headers['X-Emby-Authorization'] = `MediaBrowser Token="${tok}"`;
-            const r = await fetch('/Sessions', { headers });
+            if (tok) headers['X-Emby-Authorization'] = `MediaBrowser Token="${tok}", Client="BandersnatchChoice"`;
+            const r = await fetch(apiUrl('/Sessions'), { headers });
             if (r.ok) {
-                const ss = await r.json();
-                const mine = ss.find(s => s.NowPlayingItem?.Id);
-                if (mine?.NowPlayingItem?.Id) return mine.NowPlayingItem.Id;
+                const found = pickSessionItem(await r.json());
+                if (found) return found;
             }
         } catch { /* network */ }
         return null;
@@ -230,17 +251,40 @@
     // API CALLS
     // ================================================================
 
+    function apiUrl(path) {
+        const clean = path.startsWith('/') ? path.slice(1) : path;
+        try {
+            if (window.ApiClient?.getUrl) return window.ApiClient.getUrl(clean);
+        } catch { /* ignore */ }
+        return path;
+    }
+
     async function fetchPluginConfig() {
-        try { const r = await fetch(`${API}/Config`); return r.ok ? r.json() : {}; } catch { return {}; }
+        try {
+            const r = await fetch(apiUrl(`${API}/Config?t=${Date.now()}`), { cache: 'no-store' });
+            return r.ok ? r.json() : {};
+        } catch { return {}; }
     }
     async function fetchMetadata() {
-        try { const r = await fetch(`${API}/Metadata`); return r.ok ? r.json() : null; } catch { return null; }
+        try {
+            const r = await fetch(apiUrl(`${API}/Metadata?t=${Date.now()}`), { cache: 'no-store' });
+            return r.ok ? r.json() : null;
+        } catch { return null; }
     }
     async function fetchItemDetails(id) {
         try {
+            if (window.ApiClient?.getItem && window.ApiClient?.getCurrentUserId) {
+                const uid = window.ApiClient.getCurrentUserId();
+                if (uid) {
+                    const item = await window.ApiClient.getItem(uid, id);
+                    if (item) return item;
+                }
+            }
+        } catch { /* fall back to direct REST fetch */ }
+        try {
             const tok = getAuthToken();
-            const h = tok ? { 'X-Emby-Authorization': `MediaBrowser Token="${tok}"` } : {};
-            const r = await fetch(`/Items/${id}`, { headers: h });
+            const h = tok ? { 'X-Emby-Authorization': `MediaBrowser Token="${tok}", Client="BandersnatchChoice"` } : {};
+            const r = await fetch(apiUrl(`/Items/${id}`), { headers: h });
             return r.ok ? r.json() : null;
         } catch { return null; }
     }
@@ -1313,7 +1357,21 @@
     // DOM CREATION & TEARDOWN
     // ================================================================
 
+    function getOverlayHost() {
+        return document.fullscreenElement || document.webkitFullscreenElement || document.body;
+    }
+
+    function mountOverlaysToHost() {
+        const host = getOverlayHost();
+        if (!host) return;
+        [choiceOverlayEl, seekPromptEl, ambiguousPromptEl, timelineContainerEl].forEach(el => {
+            if (el && el.parentNode !== host) host.appendChild(el);
+        });
+    }
+
     function createOverlays() {
+        removeOverlays();
+
         // ── Choice overlay ───────────────────────────────────────────
         choiceOverlayEl = document.createElement('div');
         choiceOverlayEl.className = 'bc-choice-overlay';
@@ -1366,10 +1424,7 @@
                  aria-label="Story progress" tabindex="0"></div>
         `;
 
-        document.body.appendChild(choiceOverlayEl);
-        document.body.appendChild(seekPromptEl);
-        document.body.appendChild(ambiguousPromptEl);
-        document.body.appendChild(timelineContainerEl);
+        mountOverlaysToHost();
 
         initTimelineDrag();
         buildTimeline();

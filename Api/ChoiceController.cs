@@ -60,6 +60,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
         [Produces("application/json")]
         public ActionResult GetConfig()
         {
+            SetNoCacheHeaders();
             var config = BandersnatchChoicePlugin.Instance?.Configuration;
             return Content(JsonSerializer.Serialize(new
             {
@@ -309,6 +310,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
 
         private ActionResult ServeEmbeddedResource(string resourceName, string contentType)
         {
+            SetNoCacheHeaders();
             var text = GetEmbeddedResourceText(resourceName);
             if (text == null)
             {
@@ -320,6 +322,13 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             }
 
             return Content(text, contentType);
+        }
+
+        private void SetNoCacheHeaders()
+        {
+            Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+            Response.Headers.Pragma       = "no-cache";
+            Response.Headers.Expires      = "0";
         }
 
         private static string? GetEmbeddedResourceText(string resourceName)

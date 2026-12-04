@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Model.Plugins;
@@ -93,23 +94,37 @@ namespace Jellyfin.Plugin.BandersnatchChoice
                     return;
                 }
 
-                var content = File.ReadAllText(indexPath);
+                var original = File.ReadAllText(indexPath);
+                var cacheBust = Assembly.GetExecutingAssembly()
+                    .ManifestModule.ModuleVersionId.ToString("N")[..8];
 
-                // Guard: already injected
-                if (content.Contains("bandersnatch.js", StringComparison.OrdinalIgnoreCase))
+                var injection =
+                    $"\n    <link rel=\"stylesheet\" href=\"/BandersnatchChoice/Assets/bandersnatch.css?v={cacheBust}\">" +
+                    $"\n    <script src=\"/BandersnatchChoice/Assets/bandersnatch.js?v={cacheBust}\"></script>";
+
+                // Strip any previously injected Bandersnatch tags so upgrades force a cache-busted reload
+                var content = Regex.Replace(
+                    original,
+                    @"\r?\n?[ \t]*<link[^>]+/BandersnatchChoice/Assets/bandersnatch\.css[^>]*>",
+                    string.Empty,
+                    RegexOptions.IgnoreCase);
+                content = Regex.Replace(
+                    content,
+                    @"\r?\n?[ \t]*<script[^>]+/BandersnatchChoice/Assets/bandersnatch\.js[^>]*>\s*</script>",
+                    string.Empty,
+                    RegexOptions.IgnoreCase);
+
+                content = content.Replace("</body>", injection + "\n</body>", StringComparison.OrdinalIgnoreCase);
+
+                if (string.Equals(content, original, StringComparison.Ordinal))
                 {
-                    _logger.LogInformation("[BandersnatchChoice] Script already present in index.html.");
+                    _logger.LogInformation("[BandersnatchChoice] Cache-busted scripts already up-to-date in index.html ({Tag}).", cacheBust);
                     return;
                 }
 
-                var injection =
-                    "\n    <link rel=\"stylesheet\" href=\"/BandersnatchChoice/Assets/bandersnatch.css\">" +
-                    "\n    <script src=\"/BandersnatchChoice/Assets/bandersnatch.js\"></script>";
-
-                content = content.Replace("</body>", injection + "\n</body>", StringComparison.OrdinalIgnoreCase);
                 File.WriteAllText(indexPath, content);
 
-                _logger.LogInformation("[BandersnatchChoice] Successfully injected interactive scripts into {Path}.", indexPath);
+                _logger.LogInformation("[BandersnatchChoice] Injected interactive scripts (v={Tag}) into {Path}.", cacheBust, indexPath);
             }
             catch (Exception ex)
             {
