@@ -73,7 +73,6 @@ const out = {
     initialState:  bv.stateHistory  ?? {},
     preconditions: bv.preconditions ?? {},
     segmentGroups: bv.segmentGroups ?? {},
-    choicePoints:  {},
     segments:      {}
 };
 
@@ -157,34 +156,12 @@ for (const [segId, seg] of Object.entries(rawSegments)) {
         }
     }
 
-    // Backward-compatible choicePoint entry for any older cached client JS
-    let legacyCpId = null;
-    for (let mi = moments.length - 1; mi >= 0; mi--) {
-        const m = moments[mi];
-        if (m.options.length > 0 && m.options.every(o => o.nextSegmentId)) {
-            legacyCpId = segId;
-            out.choicePoints[segId] = {
-                label:         segId,
-                appearMs:      m.appearMs,
-                segmentEndMs:  m.endMs,
-                requiredState: {},
-                options:       m.options.map((o, idx) => ({
-                    text:          o.text,
-                    nextSegmentId: o.nextSegmentId,
-                    isDefault:     idx === m.defaultChoiceIndex
-                }))
-            };
-            break;
-        }
-    }
-
     out.segments[segId] = {
-        startMs:       seg.startTimeMs,
+        startMs:     seg.startTimeMs,
         // Keep non-nullable numeric endMs (IDNT has undefined endTimeMs in SegmentMap)
-        endMs:         typeof seg.endTimeMs === 'number' ? seg.endTimeMs : DEFAULT_DURATION_MS,
-        choicePointId: legacyCpId,
-        defaultNext:   resolveDefaultNext(seg.defaultNext),
-        hasGroup:      segId in (bv.segmentGroups ?? {}),
+        endMs:       typeof seg.endTimeMs === 'number' ? seg.endTimeMs : DEFAULT_DURATION_MS,
+        defaultNext: resolveDefaultNext(seg.defaultNext),
+        hasGroup:    segId in (bv.segmentGroups ?? {}),
         impressions,
         moments,
         actions
