@@ -1,11 +1,14 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Controller.Chapters;
@@ -165,8 +168,9 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[BandersnatchChoice] DetectItem error");
-                return StatusCode(500, ex.Message);
+                var root = ex.GetBaseException();
+                _logger.LogError(root, "[BandersnatchChoice] DetectItem error");
+                return StatusCode(500, root.GetType().Name + ": " + root.Message);
             }
         }
 
@@ -215,7 +219,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                     _logger.LogInformation(
                         "[BandersnatchChoice] Generating {Count} chapter marks for '{Name}' ({Id})",
                         chapters.Count, target.Name, target.Id);
-                    _chapterManager.SaveChapters(target.Id, chapters);
+                    InvokeSaveChapters(target, chapters);
                 }
 
                 var primary = targetItems[0];
@@ -232,8 +236,9 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[BandersnatchChoice] GenerateChapters error");
-                return StatusCode(500, ex.Message);
+                var root = ex.GetBaseException();
+                _logger.LogError(root, "[BandersnatchChoice] GenerateChapters error");
+                return StatusCode(500, root.GetType().Name + ": " + root.Message);
             }
         }
 
@@ -384,7 +389,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             if (!string.IsNullOrWhiteSpace(fallbackUserId)
                 && Guid.TryParse(fallbackUserId.Trim(), out var qGuid)
                 && qGuid != Guid.Empty
-                && _userManager.GetUserById(qGuid) != null)
+                && InvokeUserExists(qGuid))
             {
                 return qGuid;
             }
@@ -392,10 +397,162 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             return null;
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool InvokeUserExists(Guid userId)
+        {
+            foreach (var t in new[] { _userManager.GetType(), typeof(IUserManager) })
+            {
+                var method = t.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                    .FirstOrDefault(m =>
+                        m.Name == "GetUserById" &&
+                        !m.IsGenericMethodDefinition &&
+                        m.GetParameters() is { Length: 1 } p &&
+                        p[0].ParameterType == typeof(Guid));
+                if (method != null)
+                    return method.Invoke(_userManager, new object[] { userId }) != null;
+            }
+            return false;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private BaseItem? InvokeGetItemById(Guid id)
+        {
+            if (id == Guid.Empty) return null;
+            foreach (var t in new[] { _libraryManager.GetType(), typeof(ILibraryManager) })
+            {
+                var method = t.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                    .FirstOrDefault(m =>
+                        m.Name == "GetItemById" &&
+                        !m.IsGenericMethodDefinition &&
+                        m.GetParameters() is { Length: 1 } p &&
+                        p[0].ParameterType == typeof(Guid));
+                if (method != null)
+                    return method.Invoke(_libraryManager, new object[] { id }) as BaseItem;
+            }
+            return null;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private List<BaseItem> InvokeGetAllVideos()
+        {
+            var query = new InternalItemsQuery { Recursive = true };
+            object? rawResult = null;
+
+            foreach (var t in new[] { _libraryManager.GetType(), typeof(ILibraryManager) })
+            {
+                var oneArg = t.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                    .FirstOrDefault(m =>
+                        m.Name == "GetItemList" &&
+                        !m.IsGenericMethodDefinition &&
+                        m.GetParameters() is { Length: 1 } p &&
+                        p[0].ParameterType == typeof(InternalItemsQuery));
+                if (oneArg != null)
+                {
+                    rawResult = oneArg.Invoke(_libraryManager, new object[] { query });
+                    break;
+                }
+
+                var twoArg = t.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                    .FirstOrDefault(m =>
+                        m.Name == "GetItemList" &&
+                        !m.IsGenericMethodDefinition &&
+                        m.GetParameters() is { Length: 2 } p &&
+                        p[0].ParameterType == typeof(InternalItemsQuery) &&
+                        p[1].ParameterType == typeof(bool));
+                if (twoArg != null)
+                {
+                    rawResult = twoArg.Invoke(_libraryManager, new object[] { query, true });
+                    break;
+                }
+            }
+
+            var results = new List<BaseItem>();
+            if (rawResult is not IEnumerable enumerable)
+                return results;
+
+            foreach (var obj in enumerable)
+            {
+                if (obj is not BaseItem item) continue;
+                if (IsVirtualItemSafe(item)) continue;
+                if (IsVideoItemSafe(item))
+                    results.Add(item);
+            }
+            return results;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsVirtualItemSafe(BaseItem item)
+        {
+            return (item.GetType().GetProperty("IsVirtualItem")?.GetValue(item) as bool?) == true;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsVideoItemSafe(BaseItem item)
+        {
+            if (item is Video) return true;
+            var mediaType = item.GetType().GetProperty("MediaType")?.GetValue(item)?.ToString();
+            return string.Equals(mediaType, "Video", StringComparison.OrdinalIgnoreCase);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string GetOriginalTitleSafe(BaseItem item)
+        {
+            return item.GetType().GetProperty("OriginalTitle")?.GetValue(item) as string ?? string.Empty;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void InvokeSaveChapters(BaseItem target, IReadOnlyList<ChapterInfo> chapters)
+        {
+            var candidateTypes = new[] { _chapterManager.GetType(), typeof(IChapterManager) };
+            var methods = candidateTypes
+                .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance))
+                .Where(m => m.Name == "SaveChapters" || m.Name == "SaveChaptersAsync")
+                .ToList();
+
+            foreach (var m in methods.OrderByDescending(m =>
+                m.GetParameters().FirstOrDefault()?.ParameterType == typeof(BaseItem)))
+            {
+                var ps = m.GetParameters();
+                if (ps.Length < 2 || ps.Length > 3) continue;
+
+                object? firstArg;
+                if (ps[0].ParameterType.IsInstanceOfType(target))
+                    firstArg = target;
+                else if (ps[0].ParameterType == typeof(Guid))
+                    firstArg = target.Id;
+                else
+                    continue;
+
+                if (!ps[1].ParameterType.IsAssignableFrom(chapters.GetType()))
+                    continue;
+
+                object?[] args;
+                if (ps.Length == 2)
+                {
+                    args = new object?[] { firstArg, chapters };
+                }
+                else if (ps[2].ParameterType == typeof(CancellationToken))
+                {
+                    args = new object?[] { firstArg, chapters, CancellationToken.None };
+                }
+                else
+                {
+                    continue;
+                }
+
+                var res = m.Invoke(_chapterManager, args);
+                if (res is Task task)
+                    task.GetAwaiter().GetResult();
+                return;
+            }
+
+            throw new MissingMethodException("No compatible IChapterManager.SaveChapters overload found.");
+        }
+
         private static bool MatchesToken(BaseItem item, string token)
         {
             return (item.Name ?? string.Empty).Contains(token, StringComparison.OrdinalIgnoreCase)
-                || (item.OriginalTitle ?? string.Empty).Contains(token, StringComparison.OrdinalIgnoreCase)
+                || GetOriginalTitleSafe(item).Contains(token, StringComparison.OrdinalIgnoreCase)
                 || (item.Path ?? string.Empty).Contains(token, StringComparison.OrdinalIgnoreCase)
                 || item.Id.ToString("N").Contains(token, StringComparison.OrdinalIgnoreCase)
                 || item.Id.ToString("D").Contains(token, StringComparison.OrdinalIgnoreCase);
@@ -455,17 +612,13 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             public bool IsBestMatch { get; set; }
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private List<CandidateInfo> DiscoverCandidateItems(
             HashSet<Guid> configuredIds,
             string? search,
             out int scannedVideos)
         {
-            var videoItems = _libraryManager
-                .GetItemList(new InternalItemsQuery { Recursive = true })
-                .OfType<Video>()
-                .Where(v => !v.IsVirtualItem)
-                .ToList();
-
+            var videoItems = InvokeGetAllVideos();
             scannedVideos = videoItems.Count;
 
             // Ensure configured items exist in the pool even if outside Video query
@@ -477,7 +630,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             {
                 if (!poolById.ContainsKey(id))
                 {
-                    var item = _libraryManager.GetItemById(id);
+                    var item = InvokeGetItemById(id);
                     if (item != null)
                         poolById[item.Id] = item;
                 }
@@ -602,6 +755,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             return results;
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private List<BaseItem> ResolveChapterTargets(
             string? itemIdsParam,
             string? itemIdParam,
@@ -617,7 +771,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                 {
                     if (Guid.TryParse(part, out var guid) && seen.Add(guid))
                     {
-                        var found = _libraryManager.GetItemById(guid);
+                        var found = InvokeGetItemById(guid);
                         if (found != null) targets.Add(found);
                     }
                 }
@@ -667,7 +821,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             {
                 if (Guid.TryParse(explicitId, out var guid))
                 {
-                    var manualItem = _libraryManager.GetItemById(guid);
+                    var manualItem = InvokeGetItemById(guid);
                     if (manualItem != null)
                     {
                         source = "manual";
@@ -685,7 +839,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                 {
                     if (!string.IsNullOrWhiteSpace(raw) && Guid.TryParse(raw.Trim(), out var selGuid))
                     {
-                        var selectedItem = _libraryManager.GetItemById(selGuid);
+                        var selectedItem = InvokeGetItemById(selGuid);
                         if (selectedItem != null)
                         {
                             source = "selected";
@@ -744,6 +898,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             {
                 plugin            = "Bandersnatch Interactive",
                 version           = assembly.GetName().Version?.ToString(),
+                jellyfinCore      = typeof(ILibraryManager).Assembly.GetName().Version?.ToString(),
                 pluginLoaded      = BandersnatchChoicePlugin.Instance != null,
                 scriptInjected    = injectedInto != null,
                 injectedInto,

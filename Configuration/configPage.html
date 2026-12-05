@@ -387,9 +387,16 @@
 
                         renderCandidatesList(candidates, result?.scannedVideos ?? 0, Boolean(result?.manualNotFound));
                     })
-                    .catch(function (err) {
+                    .catch(async function (err) {
                         const code = err && err.status ? ' [HTTP ' + err.status + ']' : '';
-                        statusEl.textContent = '⚠️ Detection unavailable' + code + ' (check server logs)';
+                        let detail = (err && (err.statusText || err.message)) || '';
+                        try {
+                            if (err && typeof err.text === 'function') {
+                                detail = (await err.text()).trim() || detail;
+                            }
+                        } catch { /* ignore */ }
+                        statusEl.textContent = '⚠️ Detection unavailable' + code +
+                            (detail ? ': ' + detail : ' (check server logs)');
                         statusEl.style.color = '#ff9800';
                         posterEl.style.display = 'none';
                     });
