@@ -267,10 +267,12 @@
     function isBandersnatch(item) {
         if (pluginConfig.manualItemId && normalizeId(item.Id) === normalizeId(pluginConfig.manualItemId)) return true;
         if (!pluginConfig.autoDetect) return false;
-        const titleOk = (item.Name ?? '').toLowerCase().includes(TITLE_KEY);
+        const text = `${item.Name ?? ''} ${item.OriginalTitle ?? ''} ${item.Path ?? ''}`.toLowerCase();
+        const titleOk = text.includes(TITLE_KEY);
         const durMs   = (item.RunTimeTicks ?? 0) / 10_000;
+        const exactDurOk = durMs > 0 && Math.abs(durMs - DURATION_MS) <= 180_000;
         const durOk   = durMs === 0 || Math.abs(durMs - DURATION_MS) < DURATION_TOL;
-        return titleOk && durOk;
+        return (titleOk && durOk) || exactDurOk;
     }
 
     // ================================================================

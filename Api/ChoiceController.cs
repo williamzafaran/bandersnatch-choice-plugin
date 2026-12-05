@@ -31,9 +31,10 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
         private readonly IChapterManager _chapterManager;
         private readonly IUserManager _userManager;
 
-        // Full interactive cut: ~5h 12m 14s (±30 min tolerance for re-encodes/frame rates)
-        private const long BandersnatchDurationMs = 18_734_000;
-        private const long DurationToleranceMs    = 1_800_000;
+        // Full interactive cut: ~5h 12m 14s
+        private const long BandersnatchDurationMs      = 18_734_000;
+        private const long DurationToleranceMs         = 1_800_000; // ±30 min with title/path match
+        private const long ExactDurationToleranceMs    = 180_000;   // ±3 min duration-only fallback (localized title)
 
         public ChoiceController(
             ILogger<ChoiceController> logger,
@@ -108,14 +109,18 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                     : config?.ManualItemId?.Trim();
                 var allowAuto = autoDetect ?? config?.AutoDetect ?? true;
 
-                var item = ResolveBandersnatchItem(explicitId, allowAuto, out var source, out var manualNotFound);
+                var item = ResolveBandersnatchItem(explicitId, allowAuto, out var source, out var manualNotFound, out var scannedVideos);
                 if (item == null)
                 {
+                    _logger.LogInformation(
+                        "[BandersnatchChoice] DetectItem found=false (explicitId={ExplicitId}, allowAuto={AllowAuto}, scannedVideos={Count})",
+                        explicitId, allowAuto, scannedVideos);
                     return Ok(new
                     {
                         found          = false,
                         manualNotFound,
-                        autoDetectOn   = allowAuto
+                        autoDetectOn   = allowAuto,
+                        scannedVideos
                     });
                 }
 
@@ -149,7 +154,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                     ? itemId.Trim()
                     : config?.ManualItemId?.Trim();
 
-                var item = ResolveBandersnatchItem(resolvedId, allowAuto: true, out _, out _);
+                var item = ResolveBandersnatchItem(resolvedId, allowAuto: true, out _, out _, out _);
 
                 if (item == null)
                 {
@@ -358,14 +363,23 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             return null;
         }
 
+        private static bool MatchesBandersnatchText(BaseItem item)
+        {
+            return (item.Name ?? string.Empty).Contains("Bandersnatch", StringComparison.OrdinalIgnoreCase)
+                || (item.OriginalTitle ?? string.Empty).Contains("Bandersnatch", StringComparison.OrdinalIgnoreCase)
+                || (item.Path ?? string.Empty).Contains("Bandersnatch", StringComparison.OrdinalIgnoreCase);
+        }
+
         private BaseItem? ResolveBandersnatchItem(
             string? explicitId,
             bool allowAuto,
             out string source,
-            out bool manualNotFound)
+            out bool manualNotFound,
+            out int scannedVideos)
         {
             source = "none";
             manualNotFound = false;
+            scannedVideos = 0;
 
             if (!string.IsNullOrWhiteSpace(explicitId))
             {
@@ -386,33 +400,44 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             if (!allowAuto)
                 return null;
 
-            // Search strictly video items (Movie, Episode, Video) — never Folders/Collections/BoxSets
-            var videoItems = _libraryManager.GetItemList(new InternalItemsQuery
-            {
-                Recursive        = true,
-                IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Episode, BaseItemKind.Video }
-            });
-
-            var nameMatches = videoItems
-                .Where(i => (i.Name ?? string.Empty).Contains("Bandersnatch", StringComparison.OrdinalIgnoreCase))
+            // Query all library items without IncludeItemTypes SQL restriction, then filter to playable Video entities
+            var videoItems = _libraryManager
+                .GetItemList(new InternalItemsQuery { Recursive = true })
+                .OfType<Video>()
+                .Where(v => !v.IsVirtualItem)
                 .ToList();
 
-            if (nameMatches.Count == 0)
+            scannedVideos = videoItems.Count;
+            if (videoItems.Count == 0)
                 return null;
 
-            // Pass 1: closest duration within ±10 min of 5h 12m 14s
-            var interactiveCut = nameMatches
-                .Where(i => (i.RunTimeTicks ?? 0) > 0)
-                .Select(i => new { Item = i, Diff = Math.Abs((i.RunTimeTicks!.Value / 10_000L) - BandersnatchDurationMs) })
+            var textMatches = videoItems.Where(MatchesBandersnatchText).ToList();
+
+            // Tier 1: Name/OriginalTitle/Path contains "Bandersnatch" AND duration within ±30 min of 5h 12m 14s
+            var tier1 = textMatches
+                .Where(v => (v.RunTimeTicks ?? 0) > 0)
+                .Select(v => new { Item = v, Diff = Math.Abs((v.RunTimeTicks!.Value / 10_000L) - BandersnatchDurationMs) })
                 .Where(x => x.Diff <= DurationToleranceMs)
                 .OrderBy(x => x.Diff)
                 .Select(x => x.Item)
                 .FirstOrDefault();
 
-            // Pass 2: fallback to unscanned (RunTimeTicks == 0) or longest Bandersnatch video
-            var item = interactiveCut
-                ?? nameMatches.FirstOrDefault(i => (i.RunTimeTicks ?? 0) == 0)
-                ?? nameMatches.OrderByDescending(i => i.RunTimeTicks ?? 0).FirstOrDefault();
+            // Tier 2: Any video within ±3 min of 5h 12m 14s (covers localized titles like non-English metadata)
+            var tier2 = tier1 == null
+                ? videoItems
+                    .Where(v => (v.RunTimeTicks ?? 0) > 0)
+                    .Select(v => new { Item = v, Diff = Math.Abs((v.RunTimeTicks!.Value / 10_000L) - BandersnatchDurationMs) })
+                    .Where(x => x.Diff <= ExactDurationToleranceMs)
+                    .OrderBy(x => x.Diff)
+                    .Select(x => x.Item)
+                    .FirstOrDefault()
+                : null;
+
+            // Tier 3: Title/path match with unscanned runtime (0/null) or longest matching Bandersnatch video
+            var item = tier1
+                ?? tier2
+                ?? textMatches.FirstOrDefault(v => (v.RunTimeTicks ?? 0) == 0)
+                ?? textMatches.OrderByDescending(v => v.RunTimeTicks ?? 0).FirstOrDefault();
 
             if (item != null)
                 source = "auto";

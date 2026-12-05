@@ -62,8 +62,8 @@
                         <span>Auto-detect Bandersnatch</span>
                     </label>
                     <div class="fieldDescription">
-                        Matches video items by title (contains "Bandersnatch") <strong>and</strong> duration (~5h 12m).
-                        Only activates for the full interactive cut.
+                        Matches playable video items by title/original title/filename containing "Bandersnatch"
+                        and duration (~5h 12m ±30m), with fallback to exact 5h 12m (±3m) duration match or unscanned Bandersnatch videos.
                     </div>
 
                     <!-- Detection status line -->
@@ -190,7 +190,7 @@
                             } else if (!autoVal) {
                                 statusEl.textContent = 'ℹ️ Auto-detect disabled and no Manual Item ID set';
                             } else {
-                                statusEl.textContent = '⚠️ Bandersnatch not found in library';
+                                statusEl.textContent = `⚠️ Bandersnatch not found in library (scanned ${result?.scannedVideos ?? 0} videos)`;
                             }
                             statusEl.style.color = '#ff9800';
                             posterEl.style.display = 'none';
@@ -205,13 +205,16 @@
                             idField.value = result.itemId;
                         }
 
+                        posterImg.onerror  = function () { posterImg.style.display = 'none'; };
+                        posterImg.onload   = function () { posterImg.style.display = ''; };
                         posterImg.src      = ApiClient.getUrl(`Items/${result.itemId}/Images/Primary?maxHeight=200&quality=90`);
                         nameEl.textContent = result.name;
                         idEl.textContent   = result.itemId;
                         posterEl.style.display = 'flex';
                     })
-                    .catch(function () {
-                        statusEl.textContent = '⚠️ Detection unavailable (check server logs)';
+                    .catch(function (err) {
+                        const code = err && err.status ? ` [HTTP ${err.status}]` : '';
+                        statusEl.textContent = `⚠️ Detection unavailable${code} (check server logs)`;
                         statusEl.style.color = '#ff9800';
                         posterEl.style.display = 'none';
                     });
@@ -306,14 +309,21 @@
                             statusEl.textContent =
                                 `✅ Done! Wrote ${result.chaptersWritten} chapter marks for "${result.itemName}".`;
                         })
-                        .catch(function (err) {
+                        .catch(async function (err) {
                             statusEl.style.color = '#f44336';
                             if (err && err.status === 404) {
                                 statusEl.textContent =
                                     '❌ Item not found. Make sure Bandersnatch is in your library or set the Manual Item ID.';
                             } else {
+                                let detail = (err && (err.statusText || err.message)) || '';
+                                try {
+                                    if (!detail && err && typeof err.text === 'function') {
+                                        detail = (await err.text()).trim();
+                                    }
+                                } catch { /* ignore */ }
+                                const code = err && err.status ? ` [HTTP ${err.status}]` : '';
                                 statusEl.textContent =
-                                    `❌ Failed: ${(err && (err.statusText || err.message)) || 'Server error — check Jellyfin logs.'}`;
+                                    `❌ Failed${code}: ${detail || 'Server error — check Jellyfin logs.'}`;
                             }
                         })
                         .finally(function () {
