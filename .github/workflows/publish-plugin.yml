@@ -159,6 +159,10 @@ jobs:
         CHANGELOG: ${{ steps.meta.outputs.changelog }}
         REPO: ${{ github.repository }}
       run: |
+        # Discard build-time changes (e.g. regenerated metadata) and pull latest master BEFORE modifying manifest.json
+        git reset --hard HEAD
+        git pull --rebase origin master
+
         node -e '
           const fs = require("fs");
           const path = "manifest.json";
@@ -206,7 +210,6 @@ jobs:
         git config --local user.email "action@github.com"
         git config --local user.name "GitHub Action"
 
-        git pull --rebase origin master
         git add manifest.json
         if git diff --staged --quiet; then
           echo "No changes to manifest.json"
