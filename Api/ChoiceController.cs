@@ -72,11 +72,13 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             var config = BandersnatchChoicePlugin.Instance?.Configuration;
             return Content(JsonSerializer.Serialize(new
             {
-                enabled         = config?.Enabled         ?? true,
-                leadInSeconds   = config?.LeadInSeconds   ?? 10,
-                autoDetect      = config?.AutoDetect      ?? true,
-                manualItemId    = config?.ManualItemId,
-                selectedItemIds = config?.SelectedItemIds ?? new List<string>()
+                enabled              = config?.Enabled              ?? true,
+                leadInSeconds        = config?.LeadInSeconds        ?? 10,
+                autoDetect           = config?.AutoDetect           ?? true,
+                manualItemId         = config?.ManualItemId,
+                selectedItemIds      = config?.SelectedItemIds      ?? new List<string>(),
+                excludedItemIds      = config?.ExcludedItemIds      ?? new List<string>(),
+                useExplicitSelection = config?.UseExplicitSelection ?? false
             }), "application/json");
         }
 
@@ -117,10 +119,39 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                 var allowAuto = autoDetect ?? config?.AutoDetect ?? true;
                 var configuredIds = GetConfiguredItemIds(config, explicitId);
 
-                var candidates = DiscoverCandidateItems(configuredIds, search, out var scannedVideos);
+                var candidates = DiscoverCandidateItems(configuredIds, search, out var scannedVideos, out var scanWarning);
                 var bestCandidate = candidates.FirstOrDefault(c => c.IsBestMatch);
 
-                var item = ResolveBandersnatchItem(explicitId, config?.SelectedItemIds, allowAuto, out var source, out var manualNotFound, out _);
+                BaseItem? item = null;
+                var source = "none";
+                var manualNotFound = false;
+
+                if (!string.IsNullOrWhiteSpace(explicitId))
+                {
+                    if (Guid.TryParse(explicitId, out var explicitGuid))
+                    {
+                        item = InvokeGetItemById(explicitGuid);
+                        if (item != null) source = "manual";
+                    }
+                    if (item == null) manualNotFound = true;
+                }
+
+                if (item == null && config?.SelectedItemIds != null)
+                {
+                    foreach (var raw in config.SelectedItemIds)
+                    {
+                        if (!string.IsNullOrWhiteSpace(raw) && Guid.TryParse(raw.Trim(), out var selGuid))
+                        {
+                            item = InvokeGetItemById(selGuid);
+                            if (item != null)
+                            {
+                                source = "selected";
+                                break;
+                            }
+                        }
+                    }
+                }
+
                 if (item == null && bestCandidate != null && allowAuto && string.IsNullOrWhiteSpace(explicitId))
                 {
                     item = bestCandidate.Item;
@@ -144,14 +175,15 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                 if (item == null)
                 {
                     _logger.LogInformation(
-                        "[BandersnatchChoice] DetectItem found=false (explicitId={ExplicitId}, allowAuto={AllowAuto}, scannedVideos={Count}, candidates={Candidates})",
-                        explicitId, allowAuto, scannedVideos, candidateDtos.Count);
+                        "[BandersnatchChoice] DetectItem found=false (explicitId={ExplicitId}, allowAuto={AllowAuto}, scannedVideos={Count}, candidates={Candidates}, warning={Warning})",
+                        explicitId, allowAuto, scannedVideos, candidateDtos.Count, scanWarning);
                     return Ok(new
                     {
                         found          = false,
                         manualNotFound,
                         autoDetectOn   = allowAuto,
                         scannedVideos,
+                        scanWarning,
                         candidates     = candidateDtos
                     });
                 }
@@ -163,6 +195,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                     name          = item.Name,
                     source,
                     scannedVideos,
+                    scanWarning,
                     candidates    = candidateDtos
                 });
             }
@@ -433,11 +466,8 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private List<BaseItem> InvokeGetAllVideos()
+        private object? InvokeRawGetItemList(InternalItemsQuery query)
         {
-            var query = new InternalItemsQuery { Recursive = true };
-            object? rawResult = null;
-
             foreach (var t in new[] { _libraryManager.GetType(), typeof(ILibraryManager) })
             {
                 var oneArg = t.GetMethods(BindingFlags.Public | BindingFlags.Instance)
@@ -447,10 +477,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                         m.GetParameters() is { Length: 1 } p &&
                         p[0].ParameterType == typeof(InternalItemsQuery));
                 if (oneArg != null)
-                {
-                    rawResult = oneArg.Invoke(_libraryManager, new object[] { query });
-                    break;
-                }
+                    return oneArg.Invoke(_libraryManager, new object[] { query });
 
                 var twoArg = t.GetMethods(BindingFlags.Public | BindingFlags.Instance)
                     .FirstOrDefault(m =>
@@ -460,24 +487,82 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                         p[0].ParameterType == typeof(InternalItemsQuery) &&
                         p[1].ParameterType == typeof(bool));
                 if (twoArg != null)
+                    return twoArg.Invoke(_libraryManager, new object[] { query, true });
+            }
+            return null;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void TryCollectVideosFromQuery(
+            InternalItemsQuery query,
+            Dictionary<Guid, BaseItem> collected,
+            List<string> warnings)
+        {
+            try
+            {
+                var rawResult = InvokeRawGetItemList(query);
+                if (rawResult is not IEnumerable enumerable) return;
+
+                foreach (var obj in enumerable)
                 {
-                    rawResult = twoArg.Invoke(_libraryManager, new object[] { query, true });
-                    break;
+                    if (obj is not BaseItem item) continue;
+                    if (IsVirtualItemSafe(item)) continue;
+                    if (IsVideoItemSafe(item))
+                        collected[item.Id] = item;
                 }
             }
-
-            var results = new List<BaseItem>();
-            if (rawResult is not IEnumerable enumerable)
-                return results;
-
-            foreach (var obj in enumerable)
+            catch (Exception ex)
             {
-                if (obj is not BaseItem item) continue;
-                if (IsVirtualItemSafe(item)) continue;
-                if (IsVideoItemSafe(item))
-                    results.Add(item);
+                var root = ex.GetBaseException();
+                warnings.Add(root.Message);
+                _logger.LogWarning(root, "[BandersnatchChoice] Library query partial error: {Message}", root.Message);
             }
-            return results;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private List<BaseItem> InvokeGetAllVideos(string? search, out string? scanWarning)
+        {
+            var collected = new Dictionary<Guid, BaseItem>();
+            var warnings = new List<string>();
+
+            // Query strictly by known playable video BaseItemKind types so Jellyfin EF Core never attempts
+            // to deserialize unrelated/orphaned unknown plugin item types in the database.
+            foreach (var kind in new[] { BaseItemKind.Movie, BaseItemKind.Episode, BaseItemKind.Video, BaseItemKind.MusicVideo })
+            {
+                TryCollectVideosFromQuery(new InternalItemsQuery
+                {
+                    Recursive = true,
+                    IncludeItemTypes = new[] { kind }
+                }, collected, warnings);
+            }
+
+            // If a typed query failed or returned nothing, try targeted search queries as a safe fallback
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                foreach (var kind in new[] { BaseItemKind.Movie, BaseItemKind.Episode, BaseItemKind.Video })
+                {
+                    TryCollectVideosFromQuery(new InternalItemsQuery
+                    {
+                        Recursive = true,
+                        SearchTerm = search.Trim(),
+                        IncludeItemTypes = new[] { kind }
+                    }, collected, warnings);
+                }
+            }
+            else if (collected.Count == 0)
+            {
+                TryCollectVideosFromQuery(new InternalItemsQuery
+                {
+                    Recursive = true,
+                    SearchTerm = "Bandersnatch",
+                    IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Episode, BaseItemKind.Video }
+                }, collected, warnings);
+            }
+
+            scanWarning = collected.Count == 0 && warnings.Count > 0
+                ? string.Join("; ", warnings.Distinct())
+                : null;
+            return collected.Values.ToList();
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -595,6 +680,15 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                 }
             }
 
+            if (config?.ExcludedItemIds != null)
+            {
+                foreach (var raw in config.ExcludedItemIds)
+                {
+                    if (!string.IsNullOrWhiteSpace(raw) && Guid.TryParse(raw.Trim(), out var parsed))
+                        ids.Add(parsed);
+                }
+            }
+
             if (!string.IsNullOrWhiteSpace(config?.ManualItemId) && Guid.TryParse(config.ManualItemId.Trim(), out var manualGuid))
                 ids.Add(manualGuid);
 
@@ -616,9 +710,10 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
         private List<CandidateInfo> DiscoverCandidateItems(
             HashSet<Guid> configuredIds,
             string? search,
-            out int scannedVideos)
+            out int scannedVideos,
+            out string? scanWarning)
         {
-            var videoItems = InvokeGetAllVideos();
+            var videoItems = InvokeGetAllVideos(search, out scanWarning);
             scannedVideos = videoItems.Count;
 
             // Ensure configured items exist in the pool even if outside Video query
@@ -852,7 +947,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             if (!allowAuto)
                 return null;
 
-            var candidates = DiscoverCandidateItems(new HashSet<Guid>(), null, out scannedVideos);
+            var candidates = DiscoverCandidateItems(new HashSet<Guid>(), null, out scannedVideos, out _);
             var best = candidates.FirstOrDefault(c => c.IsBestMatch);
             if (best != null)
             {
@@ -909,7 +1004,9 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                     config.LeadInSeconds,
                     config.AutoDetect,
                     config.ManualItemId,
-                    config.SelectedItemIds
+                    config.SelectedItemIds,
+                    config.ExcludedItemIds,
+                    config.UseExplicitSelection
                 }
             }, new JsonSerializerOptions { WriteIndented = true }), "application/json");
         }

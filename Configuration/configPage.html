@@ -66,6 +66,15 @@
                         and duration (~5h 12m ±30m), with fallback to exact 5h 12m (±3m) duration match or unscanned Bandersnatch videos.
                     </div>
 
+                    <label class="checkboxContainer" style="margin-top:8px;">
+                        <input type="checkbox" is="emby-checkbox" id="chkStrictSelection" />
+                        <span>Only enable on checked items &amp; Manual ID (disable all other videos)</span>
+                    </label>
+                    <div class="fieldDescription">
+                        Automatically enabled when you check/uncheck items below or set a Manual ID. Unchecked items
+                        will never trigger interactive overlays even if their title matches.
+                    </div>
+
                     <!-- Detection status line -->
                     <div id="detectionStatus" style="margin-top:10px; font-size:.88em; min-height:1.4em;"></div>
 
@@ -185,8 +194,10 @@
             // ── Candidate Selection State & Rendering ────────────────────────
 
             let selectedIdsSet    = new Set();
+            let excludedIdsSet    = new Set();
             let userTouchedChecks = false;
             let lastCandidates    = [];
+            let lastScanWarning   = null;
 
             function normalizeId(id) {
                 const raw = (id || '').trim();
@@ -238,6 +249,10 @@
                     statusEl.textContent = '⚠️ No clear Bandersnatch match found across ' +
                         totalScanned + ' videos — check an item manually below';
                     statusEl.style.color = '#ff9800';
+                }
+
+                if (lastScanWarning) {
+                    statusEl.textContent += ' (partial library scan warning: ' + lastScanWarning + ')';
                 }
 
                 const previewId = selectedArr[0] || (candidates[0] && candidates[0].isBestMatch ? normalizeId(candidates[0].itemId) : '');
@@ -294,10 +309,13 @@
 
                     chk.addEventListener('change', function () {
                         userTouchedChecks = true;
+                        document.getElementById('chkStrictSelection').checked = true;
                         if (chk.checked) {
                             selectedIdsSet.add(cid);
+                            excludedIdsSet.delete(cid);
                         } else {
                             selectedIdsSet.delete(cid);
+                            excludedIdsSet.add(cid);
                         }
                         updatePosterAndSummary(lastCandidates, scannedVideos, manualNotFound);
                     });
@@ -376,15 +394,20 @@
                     .then(function (result) {
                         const candidates = Array.isArray(result && result.candidates) ? result.candidates : [];
                         lastCandidates = candidates;
+                        lastScanWarning = (result && result.scanWarning) || null;
 
                         // If no user selection saved yet and auto-detect is on, auto-select the closest match
                         if (!userTouchedChecks && selectedIdsSet.size === 0 && autoVal) {
                             const best = candidates.find(function (c) { return c.isBestMatch; });
                             if (best && best.itemId) {
-                                selectedIdsSet.add(normalizeId(best.itemId));
+                                const bestId = normalizeId(best.itemId);
+                                if (!excludedIdsSet.has(bestId)) {
+                                    selectedIdsSet.add(bestId);
+                                }
                             }
                         }
 
+                        // Sync excludedIdsSet for all currently rendered candidates not in selectedIdsSet when strict
                         renderCandidatesList(candidates, result?.scannedVideos ?? 0, Boolean(result?.manualNotFound));
                     })
                     .catch(async function (err) {
@@ -411,22 +434,29 @@
 
                 ApiClient.getPluginConfiguration(pluginId)
                     .then(function (config) {
-                        document.getElementById('chkEnabled').checked   = config.Enabled !== false;
-                        document.getElementById('txtLeadIn').value       = config.LeadInSeconds ?? 10;
-                        document.getElementById('chkAutoDetect').checked = config.AutoDetect !== false;
-                        document.getElementById('txtManualItemId').value = config.ManualItemId ?? '';
+                        document.getElementById('chkEnabled').checked         = config.Enabled !== false;
+                        document.getElementById('txtLeadIn').value             = config.LeadInSeconds ?? 10;
+                        document.getElementById('chkAutoDetect').checked       = config.AutoDetect !== false;
+                        document.getElementById('chkStrictSelection').checked  = Boolean(config.UseExplicitSelection);
+                        document.getElementById('txtManualItemId').value       = config.ManualItemId ?? '';
 
                         selectedIdsSet.clear();
+                        excludedIdsSet.clear();
                         const savedList = Array.isArray(config.SelectedItemIds) ? config.SelectedItemIds : [];
                         savedList.forEach(function (id) {
                             const n = normalizeId(id);
                             if (n) selectedIdsSet.add(n);
                         });
+                        const exclList = Array.isArray(config.ExcludedItemIds) ? config.ExcludedItemIds : [];
+                        exclList.forEach(function (id) {
+                            const n = normalizeId(id);
+                            if (n && !selectedIdsSet.has(n)) excludedIdsSet.add(n);
+                        });
                         if (selectedIdsSet.size === 0 && config.ManualItemId) {
                             const m = normalizeId(config.ManualItemId);
                             if (m) selectedIdsSet.add(m);
                         }
-                        userTouchedChecks = selectedIdsSet.size > 0;
+                        userTouchedChecks = Boolean(config.UseExplicitSelection) || selectedIdsSet.size > 0 || excludedIdsSet.size > 0;
 
                         detectAndShowItem();
                     })
@@ -444,12 +474,24 @@
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         const checkedIds = Array.from(selectedIdsSet);
                         const manualId   = normalizeId(document.getElementById('txtManualItemId').value) || null;
+                        // Any currently displayed candidate left unchecked is recorded in ExcludedItemIds
+                        lastCandidates.forEach(function (c) {
+                            const cid = normalizeId(c.itemId);
+                            if (!cid) return;
+                            if (selectedIdsSet.has(cid) || (manualId && cid === manualId)) {
+                                excludedIdsSet.delete(cid);
+                            } else {
+                                excludedIdsSet.add(cid);
+                            }
+                        });
 
-                        config.Enabled         = document.getElementById('chkEnabled').checked;
-                        config.LeadInSeconds   = parseInt(document.getElementById('txtLeadIn').value, 10) || 10;
-                        config.AutoDetect      = document.getElementById('chkAutoDetect').checked;
-                        config.ManualItemId    = manualId;
-                        config.SelectedItemIds = checkedIds;
+                        config.Enabled              = document.getElementById('chkEnabled').checked;
+                        config.LeadInSeconds        = parseInt(document.getElementById('txtLeadIn').value, 10) || 10;
+                        config.AutoDetect           = document.getElementById('chkAutoDetect').checked;
+                        config.ManualItemId         = manualId;
+                        config.SelectedItemIds      = checkedIds;
+                        config.ExcludedItemIds      = Array.from(excludedIdsSet);
+                        config.UseExplicitSelection = document.getElementById('chkStrictSelection').checked || checkedIds.length > 0 || Boolean(manualId);
 
                         ApiClient.updatePluginConfiguration(pluginId, config).then(function () {
                             Dashboard.processPluginConfigurationUpdateResult();

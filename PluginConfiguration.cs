@@ -34,5 +34,15 @@ namespace Jellyfin.Plugin.BandersnatchChoice
         /// Gets or sets the list of Jellyfin Item IDs checked in the settings page.
         /// </summary>
         public List<string> SelectedItemIds { get; set; } = new();
+
+        /// <summary>
+        /// Gets or sets candidate Item IDs explicitly left unchecked in the settings page.
+        /// </summary>
+        public List<string> ExcludedItemIds { get; set; } = new();
+
+        /// <summary>
+        /// Gets or sets a value indicating whether only checked/manual items are allowed.
+        /// </summary>
+        public bool UseExplicitSelection { get; set; } = false;
     }
 }

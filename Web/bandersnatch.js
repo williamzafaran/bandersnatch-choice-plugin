@@ -28,7 +28,15 @@
     // STATE
     // ================================================================
 
-    let pluginConfig  = { enabled: true, leadInSeconds: 10, autoDetect: true, manualItemId: null, selectedItemIds: [] };
+    let pluginConfig  = {
+        enabled: true,
+        leadInSeconds: 10,
+        autoDetect: true,
+        manualItemId: null,
+        selectedItemIds: [],
+        excludedItemIds: [],
+        useExplicitSelection: false
+    };
     let metadata      = null;
     let isActive      = false;
     let currentItemId = null;
@@ -269,6 +277,9 @@
         if (itemId && pluginConfig.manualItemId && itemId === normalizeId(pluginConfig.manualItemId)) return true;
         if (itemId && Array.isArray(pluginConfig.selectedItemIds) &&
             pluginConfig.selectedItemIds.some(id => normalizeId(id) === itemId)) return true;
+        if (itemId && Array.isArray(pluginConfig.excludedItemIds) &&
+            pluginConfig.excludedItemIds.some(id => normalizeId(id) === itemId)) return false;
+        if (pluginConfig.useExplicitSelection) return false;
         if (!pluginConfig.autoDetect) return false;
         const text = `${item.Name ?? ''} ${item.OriginalTitle ?? ''} ${item.Path ?? ''}`.toLowerCase();
         const titleOk = text.includes(TITLE_KEY);
