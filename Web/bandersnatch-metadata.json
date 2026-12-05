@@ -4,7 +4,7 @@
   "detection": {
     "titleContains": "Bandersnatch",
     "durationMs": 18734000,
-    "durationToleranceMs": 60000
+    "durationToleranceMs": 1800000
   },
   "initialState": {
     "p_sp": true,
@@ -9880,10 +9880,1294 @@
       }
     ]
   },
+  "choicePoints": {
+    "1A": {
+      "label": "1A",
+      "appearMs": 135880,
+      "segmentEndMs": 153520,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "SUGAR PUFFS",
+          "nextSegmentId": "1E",
+          "isDefault": true
+        },
+        {
+          "text": "FROSTIES",
+          "nextSegmentId": "1D",
+          "isDefault": false
+        }
+      ]
+    },
+    "1E": {
+      "label": "1E",
+      "appearMs": 190640,
+      "segmentEndMs": 207240,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THOMPSON TWINS",
+          "nextSegmentId": "1H",
+          "isDefault": true
+        },
+        {
+          "text": "NOW 2",
+          "nextSegmentId": "1G",
+          "isDefault": false
+        }
+      ]
+    },
+    "2B": {
+      "label": "2B",
+      "appearMs": 1208600,
+      "segmentEndMs": 1225200,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "PHAEDRA",
+          "nextSegmentId": "1R",
+          "isDefault": true
+        },
+        {
+          "text": "THE BERMUDA TRIANGLE",
+          "nextSegmentId": "1S",
+          "isDefault": false
+        }
+      ]
+    },
+    "1R": {
+      "label": "1R",
+      "appearMs": 1398440,
+      "segmentEndMs": 1415040,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THROW TEA OVER COMPUTER",
+          "nextSegmentId": "3B",
+          "isDefault": true
+        },
+        {
+          "text": "SHOUT AT DAD",
+          "nextSegmentId": "3C",
+          "isDefault": false
+        }
+      ]
+    },
+    "SS13": {
+      "label": "SS13",
+      "appearMs": 1426120,
+      "segmentEndMs": 1456960,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "GO BACK",
+          "nextSegmentId": "3Ax",
+          "isDefault": true
+        }
+      ]
+    },
+    "3Ax": {
+      "label": "3Ax",
+      "appearMs": 1470320,
+      "segmentEndMs": 1486960,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THROW TEA OVER COMPUTER",
+          "nextSegmentId": "3B",
+          "isDefault": false
+        },
+        {
+          "text": "SHOUT AT DAD",
+          "nextSegmentId": "3C",
+          "isDefault": true
+        }
+      ]
+    },
+    "3R": {
+      "label": "3R",
+      "appearMs": 1629160,
+      "segmentEndMs": 1645800,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "BITE NAILS",
+          "nextSegmentId": "3U",
+          "isDefault": true
+        },
+        {
+          "text": "PULL EARLOBE",
+          "nextSegmentId": "3T",
+          "isDefault": false
+        }
+      ]
+    },
+    "3Vfs": {
+      "label": "3Vfs",
+      "appearMs": 2093000,
+      "segmentEndMs": 2109600,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": true
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": false
+        }
+      ]
+    },
+    "SS17": {
+      "label": "SS17",
+      "appearMs": 2131480,
+      "segmentEndMs": 2160760,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "FOLLOW COLIN",
+          "nextSegmentId": "R4",
+          "isDefault": false
+        },
+        {
+          "text": "GO BACK",
+          "nextSegmentId": "3Vx",
+          "isDefault": true
+        }
+      ]
+    },
+    "3Vx": {
+      "label": "3Vx",
+      "appearMs": 2177120,
+      "segmentEndMs": 2193720,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": false
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": true
+        }
+      ]
+    },
+    "7A": {
+      "label": "7A",
+      "appearMs": 2458200,
+      "segmentEndMs": 2474800,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "TELL HIM MORE",
+          "nextSegmentId": "7B",
+          "isDefault": true
+        },
+        {
+          "text": "TRY TO EXPLAIN",
+          "nextSegmentId": "7B",
+          "isDefault": false
+        }
+      ]
+    },
+    "7B": {
+      "label": "7B",
+      "appearMs": 2482840,
+      "segmentEndMs": 2499440,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "TELL HIM MORE",
+          "nextSegmentId": "7C",
+          "isDefault": true
+        },
+        {
+          "text": "STOP THE CONVERSATION",
+          "nextSegmentId": "7D",
+          "isDefault": false
+        }
+      ]
+    },
+    "7D": {
+      "label": "7D",
+      "appearMs": 2642680,
+      "segmentEndMs": 2659280,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "LEAP THROUGH THE WINDOW",
+          "nextSegmentId": "7L",
+          "isDefault": true
+        },
+        {
+          "text": "FIGHT HER",
+          "nextSegmentId": "7H",
+          "isDefault": false
+        }
+      ]
+    },
+    "3M": {
+      "label": "3M",
+      "appearMs": 2967240,
+      "segmentEndMs": 2983840,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "YES",
+          "nextSegmentId": "3N",
+          "isDefault": true
+        },
+        {
+          "text": "NO",
+          "nextSegmentId": "3P",
+          "isDefault": false
+        }
+      ]
+    },
+    "3N": {
+      "label": "3N",
+      "appearMs": 3232880,
+      "segmentEndMs": 3253520,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "STEFAN",
+          "nextSegmentId": "8L",
+          "isDefault": true
+        },
+        {
+          "text": "COLIN",
+          "nextSegmentId": "3Q",
+          "isDefault": false
+        }
+      ]
+    },
+    "SS20": {
+      "label": "SS20",
+      "appearMs": 3330160,
+      "segmentEndMs": 3359440,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "VISIT DR HAYNES",
+          "nextSegmentId": "R5",
+          "isDefault": false
+        },
+        {
+          "text": "GO BACK",
+          "nextSegmentId": "3Nx",
+          "isDefault": true
+        }
+      ]
+    },
+    "3Nx": {
+      "label": "3Nx",
+      "appearMs": 3370040,
+      "segmentEndMs": 3390680,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "STEFAN",
+          "nextSegmentId": "8L",
+          "isDefault": false
+        },
+        {
+          "text": "COLIN",
+          "nextSegmentId": "3Q",
+          "isDefault": true
+        }
+      ]
+    },
+    "5A": {
+      "label": "5A",
+      "appearMs": 3668120,
+      "segmentEndMs": 3684720,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "KILL DAD",
+          "nextSegmentId": "5H",
+          "isDefault": true
+        },
+        {
+          "text": "BACK OFF",
+          "nextSegmentId": "5G",
+          "isDefault": false
+        }
+      ]
+    },
+    "5QA": {
+      "label": "5QA",
+      "appearMs": 3778800,
+      "segmentEndMs": 3795400,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "YES",
+          "nextSegmentId": "5UA",
+          "isDefault": true
+        },
+        {
+          "text": "NO",
+          "nextSegmentId": "5TA",
+          "isDefault": false
+        }
+      ]
+    },
+    "5AD": {
+      "label": "5AD",
+      "appearMs": 3887320,
+      "segmentEndMs": 3903920,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "NO IDEA",
+          "nextSegmentId": "5AF",
+          "isDefault": true
+        },
+        {
+          "text": "HE JUMPED",
+          "nextSegmentId": "5AE",
+          "isDefault": false
+        }
+      ]
+    },
+    "S37A": {
+      "label": "S37A",
+      "appearMs": 4474280,
+      "segmentEndMs": 4525960,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "GET RABBIT FROM DAD",
+          "nextSegmentId": "R2",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr1",
+          "isDefault": false
+        }
+      ]
+    },
+    "SS57": {
+      "label": "SS57",
+      "appearMs": 4871840,
+      "segmentEndMs": 4901120,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "'PROGRAM & CONTROL'",
+          "nextSegmentId": "R6",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr2",
+          "isDefault": false
+        }
+      ]
+    },
+    "6A": {
+      "label": "6A",
+      "appearMs": 5280400,
+      "segmentEndMs": 5309200,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DIAL 20541",
+          "nextSegmentId": "6C",
+          "isDefault": false
+        },
+        {
+          "text": "WRONG NUMBER",
+          "nextSegmentId": "6D",
+          "isDefault": true
+        }
+      ]
+    },
+    "1D": {
+      "label": "1D",
+      "appearMs": 5480280,
+      "segmentEndMs": 5496880,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THOMPSON TWINS",
+          "nextSegmentId": "1H",
+          "isDefault": true
+        },
+        {
+          "text": "NOW 2",
+          "nextSegmentId": "1G",
+          "isDefault": false
+        }
+      ]
+    },
+    "3Wff": {
+      "label": "3Wff",
+      "appearMs": 6527800,
+      "segmentEndMs": 6544400,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": true
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": false
+        }
+      ]
+    },
+    "7H": {
+      "label": "7H",
+      "appearMs": 6715400,
+      "segmentEndMs": 6732000,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "KARATE CHOP DAD",
+          "nextSegmentId": "7K",
+          "isDefault": true
+        },
+        {
+          "text": "KICK HIM IN THE BALLS",
+          "nextSegmentId": "7J",
+          "isDefault": false
+        }
+      ]
+    },
+    "SS10": {
+      "label": "SS10",
+      "appearMs": 6800480,
+      "segmentEndMs": 6831280,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "GO BACK",
+          "nextSegmentId": "1PA",
+          "isDefault": true
+        }
+      ]
+    },
+    "1QA": {
+      "label": "1QA",
+      "appearMs": 6890200,
+      "segmentEndMs": 6906800,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THROW TEA OVER COMPUTER",
+          "nextSegmentId": "3B",
+          "isDefault": false
+        },
+        {
+          "text": "SHOUT AT DAD",
+          "nextSegmentId": "3C",
+          "isDefault": true
+        }
+      ]
+    },
+    "ZP": {
+      "label": "ZP",
+      "appearMs": 7087640,
+      "segmentEndMs": 7104240,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": false
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": true
+        }
+      ]
+    },
+    "6B": {
+      "label": "6B",
+      "appearMs": 7419760,
+      "segmentEndMs": 7432720,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DIAL 20541",
+          "nextSegmentId": "6C",
+          "isDefault": false
+        },
+        {
+          "text": "WRONG NUMBER",
+          "nextSegmentId": "6D",
+          "isDefault": true
+        }
+      ]
+    },
+    "2Bt1": {
+      "label": "2Bt1",
+      "appearMs": 7708480,
+      "segmentEndMs": 7725080,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THROW TEA OVER COMPUTER",
+          "nextSegmentId": "3B",
+          "isDefault": false
+        },
+        {
+          "text": "SHOUT AT DAD",
+          "nextSegmentId": "3C",
+          "isDefault": true
+        }
+      ]
+    },
+    "2Bp1": {
+      "label": "2Bp1",
+      "appearMs": 8083760,
+      "segmentEndMs": 8100360,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THROW TEA OVER COMPUTER",
+          "nextSegmentId": "3B",
+          "isDefault": false
+        },
+        {
+          "text": "SHOUT AT DAD",
+          "nextSegmentId": "3C",
+          "isDefault": true
+        }
+      ]
+    },
+    "3Vff": {
+      "label": "3Vff",
+      "appearMs": 8508520,
+      "segmentEndMs": 8525120,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": true
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": false
+        }
+      ]
+    },
+    "3Vbf": {
+      "label": "3Vbf",
+      "appearMs": 8750800,
+      "segmentEndMs": 8767400,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": true
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": false
+        }
+      ]
+    },
+    "3Vbs": {
+      "label": "3Vbs",
+      "appearMs": 8993080,
+      "segmentEndMs": 9009680,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": true
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": false
+        }
+      ]
+    },
+    "3Wbf": {
+      "label": "3Wbf",
+      "appearMs": 9262600,
+      "segmentEndMs": 9279200,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": true
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": false
+        }
+      ]
+    },
+    "3Wbs": {
+      "label": "3Wbs",
+      "appearMs": 9532120,
+      "segmentEndMs": 9548720,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": true
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": false
+        }
+      ]
+    },
+    "3Wfs": {
+      "label": "3Wfs",
+      "appearMs": 9804840,
+      "segmentEndMs": 9821440,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": true
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": false
+        }
+      ]
+    },
+    "ZH": {
+      "label": "ZH",
+      "appearMs": 11417520,
+      "segmentEndMs": 11434160,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": false
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": true
+        }
+      ]
+    },
+    "2Gp1": {
+      "label": "2Gp1",
+      "appearMs": 11466320,
+      "segmentEndMs": 11482920,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THROW TEA OVER COMPUTER",
+          "nextSegmentId": "3B",
+          "isDefault": false
+        },
+        {
+          "text": "SHOUT AT DAD",
+          "nextSegmentId": "3C",
+          "isDefault": true
+        }
+      ]
+    },
+    "2Gt1": {
+      "label": "2Gt1",
+      "appearMs": 11515080,
+      "segmentEndMs": 11531680,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THROW TEA OVER COMPUTER",
+          "nextSegmentId": "3B",
+          "isDefault": false
+        },
+        {
+          "text": "SHOUT AT DAD",
+          "nextSegmentId": "3C",
+          "isDefault": true
+        }
+      ]
+    },
+    "2G": {
+      "label": "2G",
+      "appearMs": 11675000,
+      "segmentEndMs": 11691600,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "PHAEDRA",
+          "nextSegmentId": "1R",
+          "isDefault": true
+        },
+        {
+          "text": "THE BERMUDA TRIANGLE",
+          "nextSegmentId": "1S",
+          "isDefault": false
+        }
+      ]
+    },
+    "1S": {
+      "label": "1S",
+      "appearMs": 11863280,
+      "segmentEndMs": 11879880,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THROW TEA OVER COMPUTER",
+          "nextSegmentId": "3B",
+          "isDefault": true
+        },
+        {
+          "text": "SHOUT AT DAD",
+          "nextSegmentId": "3C",
+          "isDefault": false
+        }
+      ]
+    },
+    "3VA": {
+      "label": "3VA",
+      "appearMs": 12621880,
+      "segmentEndMs": 12638520,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": false
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": true
+        }
+      ]
+    },
+    "ZG": {
+      "label": "ZG",
+      "appearMs": 12881640,
+      "segmentEndMs": 12898280,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "STEFAN",
+          "nextSegmentId": "8L",
+          "isDefault": true
+        },
+        {
+          "text": "COLIN",
+          "nextSegmentId": "3Q",
+          "isDefault": false
+        }
+      ]
+    },
+    "5Q": {
+      "label": "5Q",
+      "appearMs": 13563120,
+      "segmentEndMs": 13579720,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "YES",
+          "nextSegmentId": "5U",
+          "isDefault": true
+        },
+        {
+          "text": "NO",
+          "nextSegmentId": "5T",
+          "isDefault": false
+        }
+      ]
+    },
+    "5AG2": {
+      "label": "5AG2",
+      "appearMs": 13864080,
+      "segmentEndMs": 13880680,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "LET HIM GO",
+          "nextSegmentId": "5AH",
+          "isDefault": true
+        },
+        {
+          "text": "KILL HIM",
+          "nextSegmentId": "5AJ",
+          "isDefault": false
+        }
+      ]
+    },
+    "5AD2": {
+      "label": "5AD2",
+      "appearMs": 14472960,
+      "segmentEndMs": 14489560,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "NO IDEA",
+          "nextSegmentId": "5AF",
+          "isDefault": true
+        },
+        {
+          "text": "HE JUMPED",
+          "nextSegmentId": "5AE",
+          "isDefault": false
+        }
+      ]
+    },
+    "5AG": {
+      "label": "5AG",
+      "appearMs": 14788920,
+      "segmentEndMs": 14805520,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "LET HIM GO",
+          "nextSegmentId": "5AH",
+          "isDefault": true
+        },
+        {
+          "text": "KILL HIM",
+          "nextSegmentId": "5AJ",
+          "isDefault": false
+        }
+      ]
+    },
+    "3P": {
+      "label": "3P",
+      "appearMs": 15287400,
+      "segmentEndMs": 15308000,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "STEFAN",
+          "nextSegmentId": "8L",
+          "isDefault": true
+        },
+        {
+          "text": "COLIN",
+          "nextSegmentId": "3Q",
+          "isDefault": false
+        }
+      ]
+    },
+    "Z1": {
+      "label": "Z1",
+      "appearMs": 15616240,
+      "segmentEndMs": 15632840,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "THROW TEA OVER COMPUTER",
+          "nextSegmentId": "3B",
+          "isDefault": false
+        },
+        {
+          "text": "SHOUT AT DAD",
+          "nextSegmentId": "3C",
+          "isDefault": true
+        }
+      ]
+    },
+    "Z4": {
+      "label": "Z4",
+      "appearMs": 15736120,
+      "segmentEndMs": 15752760,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": true
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": false
+        }
+      ]
+    },
+    "Z4cd": {
+      "label": "Z4cd",
+      "appearMs": 15783200,
+      "segmentEndMs": 15799800,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "DESTROY COMPUTER",
+          "nextSegmentId": "3Y",
+          "isDefault": true
+        },
+        {
+          "text": "HIT DESK",
+          "nextSegmentId": "3Z",
+          "isDefault": false
+        }
+      ]
+    },
+    "SS1": {
+      "label": "SS1",
+      "appearMs": 15922400,
+      "segmentEndMs": 15951680,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "TALK ABOUT MUM",
+          "nextSegmentId": "R3",
+          "isDefault": true
+        },
+        {
+          "text": "FOLLOW COLIN",
+          "nextSegmentId": "R4",
+          "isDefault": false
+        }
+      ]
+    },
+    "SS6": {
+      "label": "SS6",
+      "appearMs": 16113320,
+      "segmentEndMs": 16142560,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "TALK ABOUT MUM",
+          "nextSegmentId": "R3",
+          "isDefault": true
+        },
+        {
+          "text": "KILL DAD",
+          "nextSegmentId": "5H",
+          "isDefault": false
+        }
+      ]
+    },
+    "SS7": {
+      "label": "SS7",
+      "appearMs": 16175080,
+      "segmentEndMs": 16204320,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "PICK UP PHOTO",
+          "nextSegmentId": "R1",
+          "isDefault": false
+        },
+        {
+          "text": "KILL DAD",
+          "nextSegmentId": "5H",
+          "isDefault": true
+        }
+      ]
+    },
+    "SS8": {
+      "label": "SS8",
+      "appearMs": 16206680,
+      "segmentEndMs": 16235920,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "GET RABBIT FROM DAD",
+          "nextSegmentId": "R2",
+          "isDefault": false
+        },
+        {
+          "text": "KILL DAD",
+          "nextSegmentId": "5H",
+          "isDefault": true
+        }
+      ]
+    },
+    "SS9": {
+      "label": "SS9",
+      "appearMs": 16238280,
+      "segmentEndMs": 16267520,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "FOLLOW COLIN",
+          "nextSegmentId": "R4",
+          "isDefault": false
+        },
+        {
+          "text": "KILL DAD",
+          "nextSegmentId": "5H",
+          "isDefault": true
+        }
+      ]
+    },
+    "SS12": {
+      "label": "SS12",
+      "appearMs": 16301600,
+      "segmentEndMs": 16330840,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "TALK ABOUT MUM",
+          "nextSegmentId": "R3",
+          "isDefault": false
+        },
+        {
+          "text": "GO BACK",
+          "nextSegmentId": "3Ax",
+          "isDefault": true
+        }
+      ]
+    },
+    "SS16": {
+      "label": "SS16",
+      "appearMs": 16395680,
+      "segmentEndMs": 16424960,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "TALK ABOUT MUM",
+          "nextSegmentId": "R3",
+          "isDefault": false
+        },
+        {
+          "text": "GO BACK",
+          "nextSegmentId": "3Vx",
+          "isDefault": true
+        }
+      ]
+    },
+    "SS18": {
+      "label": "SS18",
+      "appearMs": 16425760,
+      "segmentEndMs": 16456600,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "GO BACK",
+          "nextSegmentId": "3Vx",
+          "isDefault": true
+        }
+      ]
+    },
+    "SS19": {
+      "label": "SS19",
+      "appearMs": 16458960,
+      "segmentEndMs": 16488240,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "TALK ABOUT MUM",
+          "nextSegmentId": "R3",
+          "isDefault": false
+        },
+        {
+          "text": "GO BACK",
+          "nextSegmentId": "3Nx",
+          "isDefault": true
+        }
+      ]
+    },
+    "SS21": {
+      "label": "SS21",
+      "appearMs": 16524960,
+      "segmentEndMs": 16554400,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "'PROGRAM & CONTROL'",
+          "nextSegmentId": "R6",
+          "isDefault": false
+        },
+        {
+          "text": "KILL DAD",
+          "nextSegmentId": "5H",
+          "isDefault": true
+        }
+      ]
+    },
+    "S44B": {
+      "label": "S44B",
+      "appearMs": 16848080,
+      "segmentEndMs": 16899760,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "TALK ABOUT MUM",
+          "nextSegmentId": "R3",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr1",
+          "isDefault": false
+        }
+      ]
+    },
+    "S34B": {
+      "label": "S34B",
+      "appearMs": 16908680,
+      "segmentEndMs": 16960360,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "FOLLOW COLIN",
+          "nextSegmentId": "R4",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr1",
+          "isDefault": false
+        }
+      ]
+    },
+    "S36B": {
+      "label": "S36B",
+      "appearMs": 17090360,
+      "segmentEndMs": 17142040,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "PICK UP PHOTO",
+          "nextSegmentId": "R1",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr1",
+          "isDefault": false
+        }
+      ]
+    },
+    "S37B": {
+      "label": "S37B",
+      "appearMs": 17150920,
+      "segmentEndMs": 17202600,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "GET RABBIT FROM DAD",
+          "nextSegmentId": "R2",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr1",
+          "isDefault": false
+        }
+      ]
+    },
+    "S38B": {
+      "label": "S38B",
+      "appearMs": 17211480,
+      "segmentEndMs": 17263160,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "'PROGRAM & CONTROL'",
+          "nextSegmentId": "R6",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr1",
+          "isDefault": false
+        }
+      ]
+    },
+    "S38A": {
+      "label": "S38A",
+      "appearMs": 17271720,
+      "segmentEndMs": 17323400,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "'PROGRAM & CONTROL'",
+          "nextSegmentId": "R6",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr1",
+          "isDefault": false
+        }
+      ]
+    },
+    "S44A": {
+      "label": "S44A",
+      "appearMs": 17331960,
+      "segmentEndMs": 17383640,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "TALK ABOUT MUM",
+          "nextSegmentId": "R3",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr1",
+          "isDefault": false
+        }
+      ]
+    },
+    "S34A": {
+      "label": "S34A",
+      "appearMs": 17392200,
+      "segmentEndMs": 17443880,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "FOLLOW COLIN",
+          "nextSegmentId": "R4",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr1",
+          "isDefault": false
+        }
+      ]
+    },
+    "S36A": {
+      "label": "S36A",
+      "appearMs": 17573240,
+      "segmentEndMs": 17624600,
+      "requiredState": {},
+      "options": [
+        {
+          "text": "PICK UP PHOTO",
+          "nextSegmentId": "R1",
+          "isDefault": true
+        },
+        {
+          "text": "EXIT TO CREDITS",
+          "nextSegmentId": "0cr1",
+          "isDefault": false
+        }
+      ]
+    }
+  },
   "segments": {
     "1A": {
       "startMs": 0,
       "endMs": 153520,
+      "choicePointId": "1A",
       "defaultNext": "1E",
       "hasGroup": false,
       "impressions": [],
@@ -9986,6 +11270,7 @@
     "1E": {
       "startMs": 153520,
       "endMs": 207240,
+      "choicePointId": "1E",
       "defaultNext": "1H",
       "hasGroup": false,
       "impressions": [
@@ -10044,6 +11329,7 @@
     "1H": {
       "startMs": 207240,
       "endMs": 481360,
+      "choicePointId": null,
       "defaultNext": "8A",
       "hasGroup": false,
       "impressions": [
@@ -10102,6 +11388,7 @@
     "8A": {
       "startMs": 481360,
       "endMs": 571320,
+      "choicePointId": null,
       "defaultNext": "1HA",
       "hasGroup": true,
       "impressions": [
@@ -10130,6 +11417,7 @@
     "1HA": {
       "startMs": 571320,
       "endMs": 711240,
+      "choicePointId": null,
       "defaultNext": "1Qtt",
       "hasGroup": false,
       "impressions": [],
@@ -10169,6 +11457,7 @@
     "1Qtt": {
       "startMs": 711240,
       "endMs": 1028600,
+      "choicePointId": null,
       "defaultNext": "2B",
       "hasGroup": false,
       "impressions": [
@@ -10227,6 +11516,7 @@
     "2B": {
       "startMs": 1028600,
       "endMs": 1225200,
+      "choicePointId": "2B",
       "defaultNext": "1R",
       "hasGroup": false,
       "impressions": [
@@ -10306,6 +11596,7 @@
     "1R": {
       "startMs": 1225200,
       "endMs": 1415040,
+      "choicePointId": "1R",
       "defaultNext": "3B",
       "hasGroup": false,
       "impressions": [
@@ -10369,6 +11660,7 @@
     "3B": {
       "startMs": 1415040,
       "endMs": 1425320,
+      "choicePointId": null,
       "defaultNext": "SS13",
       "hasGroup": true,
       "impressions": [],
@@ -10378,6 +11670,7 @@
     "SS13": {
       "startMs": 1425320,
       "endMs": 1456960,
+      "choicePointId": "SS13",
       "defaultNext": "3Ax",
       "hasGroup": false,
       "impressions": [
@@ -10428,6 +11721,7 @@
     "3Ax": {
       "startMs": 1456960,
       "endMs": 1486960,
+      "choicePointId": "3Ax",
       "defaultNext": "3C",
       "hasGroup": false,
       "impressions": [],
@@ -10472,6 +11766,7 @@
     "3C": {
       "startMs": 1486960,
       "endMs": 1509080,
+      "choicePointId": null,
       "defaultNext": "3J",
       "hasGroup": true,
       "impressions": [],
@@ -10481,6 +11776,7 @@
     "3J": {
       "startMs": 1509080,
       "endMs": 1577120,
+      "choicePointId": null,
       "defaultNext": "3R",
       "hasGroup": false,
       "impressions": [
@@ -10539,6 +11835,7 @@
     "3R": {
       "startMs": 1577120,
       "endMs": 1645800,
+      "choicePointId": "3R",
       "defaultNext": "3U",
       "hasGroup": false,
       "impressions": [
@@ -10597,6 +11894,7 @@
     "3U": {
       "startMs": 1645800,
       "endMs": 1698160,
+      "choicePointId": null,
       "defaultNext": "3X",
       "hasGroup": true,
       "impressions": [],
@@ -10606,6 +11904,7 @@
     "3X": {
       "startMs": 1698160,
       "endMs": 1738880,
+      "choicePointId": null,
       "defaultNext": "8B",
       "hasGroup": false,
       "impressions": [],
@@ -10649,6 +11948,7 @@
     "8B": {
       "startMs": 1738880,
       "endMs": 1803000,
+      "choicePointId": null,
       "defaultNext": "SS15",
       "hasGroup": true,
       "impressions": [],
@@ -10658,6 +11958,7 @@
     "SS15": {
       "startMs": 1803000,
       "endMs": 1834640,
+      "choicePointId": null,
       "defaultNext": "3Xxa",
       "hasGroup": false,
       "impressions": [
@@ -10716,6 +12017,7 @@
     "3Xxa": {
       "startMs": 1834640,
       "endMs": 1864640,
+      "choicePointId": null,
       "defaultNext": "3Vfs",
       "hasGroup": false,
       "impressions": [],
@@ -10759,6 +12061,7 @@
     "3Vfs": {
       "startMs": 1864640,
       "endMs": 2109600,
+      "choicePointId": "3Vfs",
       "defaultNext": "3Y",
       "hasGroup": false,
       "impressions": [
@@ -10819,6 +12122,7 @@
     "3Y": {
       "startMs": 2109600,
       "endMs": 2129120,
+      "choicePointId": null,
       "defaultNext": "SS17",
       "hasGroup": true,
       "impressions": [
@@ -10847,6 +12151,7 @@
     "SS17": {
       "startMs": 2129120,
       "endMs": 2160760,
+      "choicePointId": "SS17",
       "defaultNext": "3Vx",
       "hasGroup": false,
       "impressions": [
@@ -10905,6 +12210,7 @@
     "3Vx": {
       "startMs": 2160760,
       "endMs": 2193720,
+      "choicePointId": "3Vx",
       "defaultNext": "3Z",
       "hasGroup": false,
       "impressions": [],
@@ -10946,6 +12252,7 @@
     "3Z": {
       "startMs": 2193720,
       "endMs": 2247960,
+      "choicePointId": null,
       "defaultNext": "3AH",
       "hasGroup": false,
       "impressions": [
@@ -11004,6 +12311,7 @@
     "3AH": {
       "startMs": 2247960,
       "endMs": 2401400,
+      "choicePointId": null,
       "defaultNext": "4C2",
       "hasGroup": false,
       "impressions": [
@@ -11074,6 +12382,7 @@
     "4C2": {
       "startMs": 2401400,
       "endMs": 2444600,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [],
@@ -11113,6 +12422,7 @@
     "7A": {
       "startMs": 2444600,
       "endMs": 2474800,
+      "choicePointId": "7A",
       "defaultNext": "7B",
       "hasGroup": false,
       "impressions": [
@@ -11171,6 +12481,7 @@
     "7B": {
       "startMs": 2474800,
       "endMs": 2499440,
+      "choicePointId": "7B",
       "defaultNext": "7C",
       "hasGroup": false,
       "impressions": [],
@@ -11210,6 +12521,7 @@
     "7C": {
       "startMs": 2499440,
       "endMs": 2513520,
+      "choicePointId": null,
       "defaultNext": "7D",
       "hasGroup": false,
       "impressions": [],
@@ -11219,6 +12531,7 @@
     "7D": {
       "startMs": 2513520,
       "endMs": 2659280,
+      "choicePointId": "7D",
       "defaultNext": "7L",
       "hasGroup": false,
       "impressions": [],
@@ -11290,6 +12603,7 @@
     "7L": {
       "startMs": 2659280,
       "endMs": 2719040,
+      "choicePointId": null,
       "defaultNext": "SS51",
       "hasGroup": true,
       "impressions": [],
@@ -11299,6 +12613,7 @@
     "SS51": {
       "startMs": 2719040,
       "endMs": 2750640,
+      "choicePointId": null,
       "defaultNext": "R4",
       "hasGroup": false,
       "impressions": [
@@ -11385,6 +12700,7 @@
     "R4": {
       "startMs": 2750640,
       "endMs": 2776800,
+      "choicePointId": null,
       "defaultNext": "3M",
       "hasGroup": false,
       "impressions": [],
@@ -11394,6 +12710,7 @@
     "3M": {
       "startMs": 2776800,
       "endMs": 2983840,
+      "choicePointId": "3M",
       "defaultNext": "3N",
       "hasGroup": false,
       "impressions": [
@@ -11452,6 +12769,7 @@
     "3N": {
       "startMs": 2983840,
       "endMs": 3253520,
+      "choicePointId": "3N",
       "defaultNext": "8L",
       "hasGroup": false,
       "impressions": [],
@@ -11494,6 +12812,7 @@
     "8L": {
       "startMs": 3253520,
       "endMs": 3327800,
+      "choicePointId": null,
       "defaultNext": "SS20",
       "hasGroup": true,
       "impressions": [],
@@ -11503,6 +12822,7 @@
     "SS20": {
       "startMs": 3327800,
       "endMs": 3359440,
+      "choicePointId": "SS20",
       "defaultNext": "3Nx",
       "hasGroup": false,
       "impressions": [
@@ -11561,6 +12881,7 @@
     "3Nx": {
       "startMs": 3359440,
       "endMs": 3390680,
+      "choicePointId": "3Nx",
       "defaultNext": "3Q",
       "hasGroup": false,
       "impressions": [],
@@ -11603,6 +12924,7 @@
     "3Q": {
       "startMs": 3390680,
       "endMs": 3449200,
+      "choicePointId": null,
       "defaultNext": "3S",
       "hasGroup": true,
       "impressions": [
@@ -11643,6 +12965,7 @@
     "3S": {
       "startMs": 3449200,
       "endMs": 3468360,
+      "choicePointId": null,
       "defaultNext": "ZHw6",
       "hasGroup": true,
       "impressions": [
@@ -11671,6 +12994,7 @@
     "ZHw6": {
       "startMs": 3468360,
       "endMs": 3551360,
+      "choicePointId": null,
       "defaultNext": "3AC2",
       "hasGroup": false,
       "impressions": [],
@@ -11710,6 +13034,7 @@
     "3AC2": {
       "startMs": 3551360,
       "endMs": 3632880,
+      "choicePointId": null,
       "defaultNext": "5A",
       "hasGroup": false,
       "impressions": [],
@@ -11749,6 +13074,7 @@
     "5A": {
       "startMs": 3632880,
       "endMs": 3684720,
+      "choicePointId": "5A",
       "defaultNext": "5H",
       "hasGroup": false,
       "impressions": [
@@ -11809,6 +13135,7 @@
     "5H": {
       "startMs": 3684720,
       "endMs": 3702080,
+      "choicePointId": null,
       "defaultNext": "5V",
       "hasGroup": true,
       "impressions": [
@@ -11849,6 +13176,7 @@
     "5V": {
       "startMs": 3702080,
       "endMs": 3747640,
+      "choicePointId": null,
       "defaultNext": "5QA",
       "hasGroup": false,
       "impressions": [
@@ -11907,6 +13235,7 @@
     "5QA": {
       "startMs": 3747640,
       "endMs": 3795400,
+      "choicePointId": "5QA",
       "defaultNext": "5UA",
       "hasGroup": false,
       "impressions": [
@@ -11981,6 +13310,7 @@
     "5UA": {
       "startMs": 3795400,
       "endMs": 3831280,
+      "choicePointId": null,
       "defaultNext": "5AD",
       "hasGroup": true,
       "impressions": [],
@@ -11990,6 +13320,7 @@
     "5AD": {
       "startMs": 3831280,
       "endMs": 3903920,
+      "choicePointId": "5AD",
       "defaultNext": "5AF",
       "hasGroup": false,
       "impressions": [
@@ -12048,6 +13379,7 @@
     "5AF": {
       "startMs": 3903920,
       "endMs": 3982440,
+      "choicePointId": null,
       "defaultNext": "8Q",
       "hasGroup": true,
       "impressions": [
@@ -12088,6 +13420,7 @@
     "8Q": {
       "startMs": 3982440,
       "endMs": 4084840,
+      "choicePointId": null,
       "defaultNext": "SS52",
       "hasGroup": true,
       "impressions": [
@@ -12140,6 +13473,7 @@
     "SS52": {
       "startMs": 4084840,
       "endMs": 4116440,
+      "choicePointId": null,
       "defaultNext": "Z7c",
       "hasGroup": false,
       "impressions": [],
@@ -12181,6 +13515,7 @@
     "Z7c": {
       "startMs": 4116440,
       "endMs": 4155360,
+      "choicePointId": null,
       "defaultNext": "5VA",
       "hasGroup": true,
       "impressions": [
@@ -12209,6 +13544,7 @@
     "5VA": {
       "startMs": 4155360,
       "endMs": 4182080,
+      "choicePointId": null,
       "defaultNext": "5Mp",
       "hasGroup": false,
       "impressions": [],
@@ -12248,6 +13584,7 @@
     "5Mp": {
       "startMs": 4182080,
       "endMs": 4339880,
+      "choicePointId": null,
       "defaultNext": "8K",
       "hasGroup": false,
       "impressions": [],
@@ -12257,6 +13594,7 @@
     "8K": {
       "startMs": 4339880,
       "endMs": 4465720,
+      "choicePointId": null,
       "defaultNext": "S37A",
       "hasGroup": false,
       "impressions": [
@@ -12315,6 +13653,7 @@
     "S37A": {
       "startMs": 4465720,
       "endMs": 4525960,
+      "choicePointId": "S37A",
       "defaultNext": "R2",
       "hasGroup": false,
       "impressions": [],
@@ -12354,6 +13693,7 @@
     "R2": {
       "startMs": 4525960,
       "endMs": 4559640,
+      "choicePointId": null,
       "defaultNext": "3AD3",
       "hasGroup": true,
       "impressions": [],
@@ -12363,6 +13703,7 @@
     "3AD3": {
       "startMs": 4559640,
       "endMs": 4678120,
+      "choicePointId": null,
       "defaultNext": "8J",
       "hasGroup": false,
       "impressions": [
@@ -12423,6 +13764,7 @@
     "8J": {
       "startMs": 4678120,
       "endMs": 4791120,
+      "choicePointId": null,
       "defaultNext": "8JA",
       "hasGroup": false,
       "impressions": [
@@ -12510,6 +13852,7 @@
     "8JA": {
       "startMs": 4791120,
       "endMs": 4869520,
+      "choicePointId": null,
       "defaultNext": "SS57",
       "hasGroup": true,
       "impressions": [],
@@ -12519,6 +13862,7 @@
     "SS57": {
       "startMs": 4869520,
       "endMs": 4901120,
+      "choicePointId": "SS57",
       "defaultNext": "R6",
       "hasGroup": false,
       "impressions": [
@@ -12613,6 +13957,7 @@
     "R6": {
       "startMs": 4901120,
       "endMs": 4949480,
+      "choicePointId": null,
       "defaultNext": "3AF1",
       "hasGroup": true,
       "impressions": [
@@ -12641,6 +13986,7 @@
     "3AF1": {
       "startMs": 4949480,
       "endMs": 5179360,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -12680,6 +14026,7 @@
     "6A": {
       "startMs": 5179360,
       "endMs": 5309200,
+      "choicePointId": "6A",
       "defaultNext": "6D",
       "hasGroup": false,
       "impressions": [
@@ -12738,6 +14085,7 @@
     "6C": {
       "startMs": 5309200,
       "endMs": 5397160,
+      "choicePointId": null,
       "defaultNext": "8D",
       "hasGroup": true,
       "impressions": [
@@ -12802,6 +14150,7 @@
     "8D": {
       "startMs": 5397160,
       "endMs": 5442480,
+      "choicePointId": null,
       "defaultNext": "0cr3",
       "hasGroup": true,
       "impressions": [
@@ -12830,6 +14179,7 @@
     "1D": {
       "startMs": 5442480,
       "endMs": 5496880,
+      "choicePointId": "1D",
       "defaultNext": "1H",
       "hasGroup": false,
       "impressions": [
@@ -12888,6 +14238,7 @@
     "1G": {
       "startMs": 5496880,
       "endMs": 5773000,
+      "choicePointId": null,
       "defaultNext": "8A",
       "hasGroup": false,
       "impressions": [
@@ -12946,6 +14297,7 @@
     "1GA": {
       "startMs": 5773000,
       "endMs": 5913600,
+      "choicePointId": null,
       "defaultNext": "1Qnw",
       "hasGroup": false,
       "impressions": [],
@@ -12985,6 +14337,7 @@
     "1Qnw": {
       "startMs": 5913600,
       "endMs": 6230960,
+      "choicePointId": null,
       "defaultNext": "2B",
       "hasGroup": false,
       "impressions": [
@@ -13043,6 +14396,7 @@
     "3Xcd": {
       "startMs": 6230960,
       "endMs": 6271680,
+      "choicePointId": null,
       "defaultNext": "3Wff",
       "hasGroup": false,
       "impressions": [],
@@ -13086,6 +14440,7 @@
     "3Wff": {
       "startMs": 6271680,
       "endMs": 6544400,
+      "choicePointId": "3Wff",
       "defaultNext": "3Y",
       "hasGroup": false,
       "impressions": [
@@ -13146,6 +14501,7 @@
     "3AB": {
       "startMs": 6544400,
       "endMs": 6699080,
+      "choicePointId": null,
       "defaultNext": "4C2",
       "hasGroup": false,
       "impressions": [
@@ -13216,6 +14572,7 @@
     "7H": {
       "startMs": 6699080,
       "endMs": 6732000,
+      "choicePointId": "7H",
       "defaultNext": "7K",
       "hasGroup": false,
       "impressions": [],
@@ -13261,6 +14618,7 @@
     "7K": {
       "startMs": 6732000,
       "endMs": 6747400,
+      "choicePointId": null,
       "defaultNext": "SS56",
       "hasGroup": true,
       "impressions": [],
@@ -13270,6 +14628,7 @@
     "SS56": {
       "startMs": 6747400,
       "endMs": 6779000,
+      "choicePointId": null,
       "defaultNext": "0cr2",
       "hasGroup": false,
       "impressions": [
@@ -13356,6 +14715,7 @@
     "8Aa": {
       "startMs": 6779000,
       "endMs": 6799680,
+      "choicePointId": null,
       "defaultNext": "SS10",
       "hasGroup": false,
       "impressions": [],
@@ -13365,6 +14725,7 @@
     "SS10": {
       "startMs": 6799680,
       "endMs": 6831280,
+      "choicePointId": "SS10",
       "defaultNext": "1PA",
       "hasGroup": false,
       "impressions": [],
@@ -13396,6 +14757,7 @@
     "1PA": {
       "startMs": 6831280,
       "endMs": 6869400,
+      "choicePointId": null,
       "defaultNext": "1Qnw",
       "hasGroup": false,
       "impressions": [],
@@ -13435,6 +14797,7 @@
     "1QA": {
       "startMs": 6869400,
       "endMs": 6906800,
+      "choicePointId": "1QA",
       "defaultNext": "3C",
       "hasGroup": false,
       "impressions": [],
@@ -13479,6 +14842,7 @@
     "1GB": {
       "startMs": 6906800,
       "endMs": 7023400,
+      "choicePointId": null,
       "defaultNext": "1Qnw",
       "hasGroup": false,
       "impressions": [],
@@ -13518,6 +14882,7 @@
     "1QB": {
       "startMs": 7023400,
       "endMs": 7045920,
+      "choicePointId": null,
       "defaultNext": "3J",
       "hasGroup": true,
       "impressions": [],
@@ -13527,6 +14892,7 @@
     "3L": {
       "startMs": 7045920,
       "endMs": 7072480,
+      "choicePointId": null,
       "defaultNext": "3M",
       "hasGroup": false,
       "impressions": [
@@ -13597,6 +14963,7 @@
     "ZP": {
       "startMs": 7072480,
       "endMs": 7104240,
+      "choicePointId": "ZP",
       "defaultNext": "3Z",
       "hasGroup": false,
       "impressions": [],
@@ -13638,6 +15005,7 @@
     "ZJ": {
       "startMs": 7104240,
       "endMs": 7138480,
+      "choicePointId": null,
       "defaultNext": "3AD",
       "hasGroup": false,
       "impressions": [],
@@ -13677,6 +15045,7 @@
     "3AD": {
       "startMs": 7138480,
       "endMs": 7256960,
+      "choicePointId": null,
       "defaultNext": "3AK",
       "hasGroup": false,
       "impressions": [
@@ -13735,6 +15104,7 @@
     "3AK": {
       "startMs": 7256960,
       "endMs": 7310880,
+      "choicePointId": null,
       "defaultNext": "4C2",
       "hasGroup": false,
       "impressions": [
@@ -13793,6 +15163,7 @@
     "4C1": {
       "startMs": 7310880,
       "endMs": 7354080,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -13832,6 +15203,7 @@
     "ZMC": {
       "startMs": 7354080,
       "endMs": 7370200,
+      "choicePointId": null,
       "defaultNext": "6B",
       "hasGroup": false,
       "impressions": [],
@@ -13841,6 +15213,7 @@
     "6B": {
       "startMs": 7370200,
       "endMs": 7432720,
+      "choicePointId": "6B",
       "defaultNext": "6D",
       "hasGroup": false,
       "impressions": [],
@@ -13880,6 +15253,7 @@
     "6D": {
       "startMs": 7432720,
       "endMs": 7505400,
+      "choicePointId": null,
       "defaultNext": "8D",
       "hasGroup": true,
       "impressions": [
@@ -13932,6 +15306,7 @@
     "8Da": {
       "startMs": 7505400,
       "endMs": 7550720,
+      "choicePointId": null,
       "defaultNext": "SS50",
       "hasGroup": true,
       "impressions": [],
@@ -13941,6 +15316,7 @@
     "2Bt1": {
       "startMs": 7550720,
       "endMs": 7725080,
+      "choicePointId": "2Bt1",
       "defaultNext": "3C",
       "hasGroup": false,
       "impressions": [
@@ -14025,6 +15401,7 @@
     "2Bp2": {
       "startMs": 7725080,
       "endMs": 7894920,
+      "choicePointId": null,
       "defaultNext": "3L",
       "hasGroup": true,
       "impressions": [
@@ -14075,6 +15452,7 @@
     "2GA": {
       "startMs": 7894920,
       "endMs": 7926000,
+      "choicePointId": null,
       "defaultNext": "2B",
       "hasGroup": false,
       "impressions": [],
@@ -14114,6 +15492,7 @@
     "2Bp1": {
       "startMs": 7926000,
       "endMs": 8100360,
+      "choicePointId": "2Bp1",
       "defaultNext": "3C",
       "hasGroup": false,
       "impressions": [
@@ -14198,6 +15577,7 @@
     "2Bt2": {
       "startMs": 8100360,
       "endMs": 8270200,
+      "choicePointId": null,
       "defaultNext": "3L",
       "hasGroup": true,
       "impressions": [
@@ -14248,6 +15628,7 @@
     "3LA": {
       "startMs": 8270200,
       "endMs": 8280160,
+      "choicePointId": null,
       "defaultNext": "3S",
       "hasGroup": true,
       "impressions": [],
@@ -14257,6 +15638,7 @@
     "3Vff": {
       "startMs": 8280160,
       "endMs": 8525120,
+      "choicePointId": "3Vff",
       "defaultNext": "3Y",
       "hasGroup": false,
       "impressions": [
@@ -14317,6 +15699,7 @@
     "3Vbf": {
       "startMs": 8525120,
       "endMs": 8767400,
+      "choicePointId": "3Vbf",
       "defaultNext": "3Y",
       "hasGroup": false,
       "impressions": [
@@ -14377,6 +15760,7 @@
     "3Vbs": {
       "startMs": 8767400,
       "endMs": 9009680,
+      "choicePointId": "3Vbs",
       "defaultNext": "3Y",
       "hasGroup": false,
       "impressions": [
@@ -14437,6 +15821,7 @@
     "3Wbf": {
       "startMs": 9009680,
       "endMs": 9279200,
+      "choicePointId": "3Wbf",
       "defaultNext": "3Y",
       "hasGroup": false,
       "impressions": [
@@ -14497,6 +15882,7 @@
     "3Wbs": {
       "startMs": 9279200,
       "endMs": 9548720,
+      "choicePointId": "3Wbs",
       "defaultNext": "3Y",
       "hasGroup": false,
       "impressions": [
@@ -14557,6 +15943,7 @@
     "3Wfs": {
       "startMs": 9548720,
       "endMs": 9821440,
+      "choicePointId": "3Wfs",
       "defaultNext": "3Y",
       "hasGroup": false,
       "impressions": [
@@ -14617,6 +16004,7 @@
     "3AC": {
       "startMs": 9821440,
       "endMs": 9908480,
+      "choicePointId": null,
       "defaultNext": "4C2",
       "hasGroup": false,
       "impressions": [
@@ -14675,6 +16063,7 @@
     "ZK1": {
       "startMs": 9908480,
       "endMs": 9944600,
+      "choicePointId": null,
       "defaultNext": "8J",
       "hasGroup": false,
       "impressions": [],
@@ -14714,6 +16103,7 @@
     "3AL": {
       "startMs": 9944600,
       "endMs": 9999840,
+      "choicePointId": null,
       "defaultNext": "4C2",
       "hasGroup": false,
       "impressions": [
@@ -14772,6 +16162,7 @@
     "ZK2": {
       "startMs": 9999840,
       "endMs": 10035960,
+      "choicePointId": null,
       "defaultNext": "3AL",
       "hasGroup": false,
       "impressions": [],
@@ -14813,6 +16204,7 @@
     "3AD1": {
       "startMs": 10035960,
       "endMs": 10154440,
+      "choicePointId": null,
       "defaultNext": "8J",
       "hasGroup": false,
       "impressions": [
@@ -14871,6 +16263,7 @@
     "3AC1": {
       "startMs": 10154440,
       "endMs": 10235960,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -14910,6 +16303,7 @@
     "3AB1": {
       "startMs": 10235960,
       "endMs": 10385120,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [
@@ -14968,6 +16362,7 @@
     "3AB2": {
       "startMs": 10385120,
       "endMs": 10534280,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [
@@ -15026,6 +16421,7 @@
     "3AJ1": {
       "startMs": 10534280,
       "endMs": 10636080,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -15065,6 +16461,7 @@
     "3AJ2": {
       "startMs": 10636080,
       "endMs": 10737880,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [],
@@ -15104,6 +16501,7 @@
     "3AH2": {
       "startMs": 10737880,
       "endMs": 10885800,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [
@@ -15162,6 +16560,7 @@
     "ZMB": {
       "startMs": 10885800,
       "endMs": 10908120,
+      "choicePointId": null,
       "defaultNext": "5VA",
       "hasGroup": false,
       "impressions": [],
@@ -15171,6 +16570,7 @@
     "3VB": {
       "startMs": 10908120,
       "endMs": 10987040,
+      "choicePointId": null,
       "defaultNext": "3AD",
       "hasGroup": false,
       "impressions": [],
@@ -15210,6 +16610,7 @@
     "3AJ": {
       "startMs": 10987040,
       "endMs": 11094360,
+      "choicePointId": null,
       "defaultNext": "4C2",
       "hasGroup": false,
       "impressions": [
@@ -15268,6 +16669,7 @@
     "4D1": {
       "startMs": 11094360,
       "endMs": 11136560,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -15307,6 +16709,7 @@
     "3AH1": {
       "startMs": 11136560,
       "endMs": 11284480,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [
@@ -15365,6 +16768,7 @@
     "ZK": {
       "startMs": 11284480,
       "endMs": 11320600,
+      "choicePointId": null,
       "defaultNext": "3AK",
       "hasGroup": false,
       "impressions": [],
@@ -15404,6 +16808,7 @@
     "3AK2": {
       "startMs": 11320600,
       "endMs": 11369000,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [],
@@ -15443,6 +16848,7 @@
     "ZH": {
       "startMs": 11369000,
       "endMs": 11434160,
+      "choicePointId": "ZH",
       "defaultNext": "3Z",
       "hasGroup": false,
       "impressions": [],
@@ -15484,6 +16890,7 @@
     "2Gp1": {
       "startMs": 11434160,
       "endMs": 11482920,
+      "choicePointId": "2Gp1",
       "defaultNext": "3C",
       "hasGroup": false,
       "impressions": [],
@@ -15528,6 +16935,7 @@
     "2Gt1": {
       "startMs": 11482920,
       "endMs": 11531680,
+      "choicePointId": "2Gt1",
       "defaultNext": "3C",
       "hasGroup": false,
       "impressions": [],
@@ -15572,6 +16980,7 @@
     "2Gp2": {
       "startMs": 11531680,
       "endMs": 11575920,
+      "choicePointId": null,
       "defaultNext": "3L",
       "hasGroup": true,
       "impressions": [],
@@ -15581,6 +16990,7 @@
     "2Gt2": {
       "startMs": 11575920,
       "endMs": 11620160,
+      "choicePointId": null,
       "defaultNext": "3L",
       "hasGroup": true,
       "impressions": [],
@@ -15590,6 +17000,7 @@
     "2G": {
       "startMs": 11620160,
       "endMs": 11691600,
+      "choicePointId": "2G",
       "defaultNext": "1R",
       "hasGroup": false,
       "impressions": [],
@@ -15629,6 +17040,7 @@
     "1S": {
       "startMs": 11691600,
       "endMs": 11879880,
+      "choicePointId": "1S",
       "defaultNext": "3C",
       "hasGroup": false,
       "impressions": [
@@ -15692,6 +17104,7 @@
     "3AL1": {
       "startMs": 11879880,
       "endMs": 11929600,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -15731,6 +17144,7 @@
     "3AK1": {
       "startMs": 11929600,
       "endMs": 11978000,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -15770,6 +17184,7 @@
     "3AF2": {
       "startMs": 11978000,
       "endMs": 12207880,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [],
@@ -15809,6 +17224,7 @@
     "3AL2": {
       "startMs": 12207880,
       "endMs": 12257600,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [],
@@ -15848,6 +17264,7 @@
     "4D2": {
       "startMs": 12257600,
       "endMs": 12299800,
+      "choicePointId": null,
       "defaultNext": "5A",
       "hasGroup": false,
       "impressions": [],
@@ -15887,6 +17304,7 @@
     "3AF": {
       "startMs": 12299800,
       "endMs": 12535200,
+      "choicePointId": null,
       "defaultNext": "4C2",
       "hasGroup": false,
       "impressions": [
@@ -15945,6 +17363,7 @@
     "3Xac": {
       "startMs": 12535200,
       "endMs": 12569840,
+      "choicePointId": null,
       "defaultNext": "3Vbs",
       "hasGroup": false,
       "impressions": [],
@@ -15988,6 +17407,7 @@
     "3VA": {
       "startMs": 12569840,
       "endMs": 12638520,
+      "choicePointId": "3VA",
       "defaultNext": "3Z",
       "hasGroup": false,
       "impressions": [],
@@ -16029,6 +17449,7 @@
     "3Xa": {
       "startMs": 12638520,
       "endMs": 12669040,
+      "choicePointId": null,
       "defaultNext": "3Vbs",
       "hasGroup": false,
       "impressions": [],
@@ -16072,6 +17493,7 @@
     "ZQ": {
       "startMs": 12669040,
       "endMs": 12723240,
+      "choicePointId": null,
       "defaultNext": "3AD",
       "hasGroup": false,
       "impressions": [],
@@ -16111,6 +17533,7 @@
     "3AD2": {
       "startMs": 12723240,
       "endMs": 12841720,
+      "choicePointId": null,
       "defaultNext": "3AL",
       "hasGroup": false,
       "impressions": [
@@ -16171,6 +17594,7 @@
     "ZG": {
       "startMs": 12841720,
       "endMs": 12898280,
+      "choicePointId": "ZG",
       "defaultNext": "8L",
       "hasGroup": false,
       "impressions": [],
@@ -16213,6 +17637,7 @@
     "1HB": {
       "startMs": 12898280,
       "endMs": 13014200,
+      "choicePointId": null,
       "defaultNext": "1Qnw",
       "hasGroup": false,
       "impressions": [],
@@ -16252,6 +17677,7 @@
     "8JB1": {
       "startMs": 13014200,
       "endMs": 13046160,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [
@@ -16310,6 +17736,7 @@
     "8JB2": {
       "startMs": 13046160,
       "endMs": 13078120,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [
@@ -16368,6 +17795,7 @@
     "5Mpc": {
       "startMs": 13078120,
       "endMs": 13225360,
+      "choicePointId": null,
       "defaultNext": "8K",
       "hasGroup": false,
       "impressions": [
@@ -16396,6 +17824,7 @@
     "5Mtc": {
       "startMs": 13225360,
       "endMs": 13372600,
+      "choicePointId": null,
       "defaultNext": "8K",
       "hasGroup": false,
       "impressions": [
@@ -16424,6 +17853,7 @@
     "5Mt": {
       "startMs": 13372600,
       "endMs": 13529760,
+      "choicePointId": null,
       "defaultNext": "8K",
       "hasGroup": false,
       "impressions": [],
@@ -16433,6 +17863,7 @@
     "5Q": {
       "startMs": 13529760,
       "endMs": 13579720,
+      "choicePointId": "5Q",
       "defaultNext": "5U",
       "hasGroup": false,
       "impressions": [
@@ -16507,6 +17938,7 @@
     "5U": {
       "startMs": 13579720,
       "endMs": 13609320,
+      "choicePointId": null,
       "defaultNext": "5AD",
       "hasGroup": true,
       "impressions": [],
@@ -16516,6 +17948,7 @@
     "5R": {
       "startMs": 13609320,
       "endMs": 13647320,
+      "choicePointId": null,
       "defaultNext": "5AD",
       "hasGroup": true,
       "impressions": [
@@ -16568,6 +18001,7 @@
     "5RA": {
       "startMs": 13647320,
       "endMs": 13691600,
+      "choicePointId": null,
       "defaultNext": "5AD",
       "hasGroup": true,
       "impressions": [
@@ -16620,6 +18054,7 @@
     "5S": {
       "startMs": 13691600,
       "endMs": 13719280,
+      "choicePointId": null,
       "defaultNext": "5AD",
       "hasGroup": true,
       "impressions": [
@@ -16660,6 +18095,7 @@
     "5SA": {
       "startMs": 13719280,
       "endMs": 13760360,
+      "choicePointId": null,
       "defaultNext": "5AD",
       "hasGroup": true,
       "impressions": [
@@ -16700,6 +18136,7 @@
     "5TA": {
       "startMs": 13760360,
       "endMs": 13801520,
+      "choicePointId": null,
       "defaultNext": "5AD",
       "hasGroup": true,
       "impressions": [],
@@ -16709,6 +18146,7 @@
     "5AG2": {
       "startMs": 13801520,
       "endMs": 13880680,
+      "choicePointId": "5AG2",
       "defaultNext": "5AH",
       "hasGroup": false,
       "impressions": [],
@@ -16748,6 +18186,7 @@
     "5AH": {
       "startMs": 13880680,
       "endMs": 13928480,
+      "choicePointId": null,
       "defaultNext": "8M",
       "hasGroup": true,
       "impressions": [
@@ -16788,6 +18227,7 @@
     "8M": {
       "startMs": 13928480,
       "endMs": 14030840,
+      "choicePointId": null,
       "defaultNext": "SS53",
       "hasGroup": true,
       "impressions": [
@@ -16840,6 +18280,7 @@
     "5AC": {
       "startMs": 14030840,
       "endMs": 14123240,
+      "choicePointId": null,
       "defaultNext": "8V",
       "hasGroup": true,
       "impressions": [
@@ -16892,6 +18333,7 @@
     "8V": {
       "startMs": 14123240,
       "endMs": 14217320,
+      "choicePointId": null,
       "defaultNext": "SS53",
       "hasGroup": true,
       "impressions": [
@@ -16944,6 +18386,7 @@
     "5AC2": {
       "startMs": 14217320,
       "endMs": 14267760,
+      "choicePointId": null,
       "defaultNext": "8V",
       "hasGroup": true,
       "impressions": [
@@ -16984,6 +18427,7 @@
     "8Va": {
       "startMs": 14267760,
       "endMs": 14361840,
+      "choicePointId": null,
       "defaultNext": "SS53",
       "hasGroup": true,
       "impressions": [
@@ -17024,6 +18468,7 @@
     "R2cd": {
       "startMs": 14361840,
       "endMs": 14410800,
+      "choicePointId": null,
       "defaultNext": "3AD",
       "hasGroup": true,
       "impressions": [
@@ -17052,6 +18497,7 @@
     "ZK3": {
       "startMs": 14410800,
       "endMs": 14446920,
+      "choicePointId": null,
       "defaultNext": "8J",
       "hasGroup": false,
       "impressions": [],
@@ -17093,6 +18539,7 @@
     "5AD2": {
       "startMs": 14446920,
       "endMs": 14489560,
+      "choicePointId": "5AD2",
       "defaultNext": "5AF",
       "hasGroup": false,
       "impressions": [],
@@ -17132,6 +18579,7 @@
     "5AE": {
       "startMs": 14489560,
       "endMs": 14593960,
+      "choicePointId": null,
       "defaultNext": "8Q",
       "hasGroup": true,
       "impressions": [
@@ -17172,6 +18620,7 @@
     "8Qa": {
       "startMs": 14593960,
       "endMs": 14696360,
+      "choicePointId": null,
       "defaultNext": "SS53",
       "hasGroup": true,
       "impressions": [
@@ -17212,6 +18661,7 @@
     "5AG": {
       "startMs": 14696360,
       "endMs": 14805520,
+      "choicePointId": "5AG",
       "defaultNext": "5AH",
       "hasGroup": false,
       "impressions": [
@@ -17270,6 +18720,7 @@
     "5AJ": {
       "startMs": 14805520,
       "endMs": 14862000,
+      "choicePointId": null,
       "defaultNext": "8S",
       "hasGroup": true,
       "impressions": [
@@ -17310,6 +18761,7 @@
     "8S": {
       "startMs": 14862000,
       "endMs": 14947800,
+      "choicePointId": null,
       "defaultNext": "SS53",
       "hasGroup": true,
       "impressions": [
@@ -17362,6 +18814,7 @@
     "8Sa": {
       "startMs": 14947800,
       "endMs": 15033600,
+      "choicePointId": null,
       "defaultNext": "SS53",
       "hasGroup": true,
       "impressions": [
@@ -17402,6 +18855,7 @@
     "3P": {
       "startMs": 15033600,
       "endMs": 15308000,
+      "choicePointId": "3P",
       "defaultNext": "8L",
       "hasGroup": false,
       "impressions": [],
@@ -17444,6 +18898,7 @@
     "8Ma": {
       "startMs": 15308000,
       "endMs": 15410360,
+      "choicePointId": null,
       "defaultNext": "SS53",
       "hasGroup": true,
       "impressions": [
@@ -17484,6 +18939,7 @@
     "7J": {
       "startMs": 15410360,
       "endMs": 15427080,
+      "choicePointId": null,
       "defaultNext": "SS50",
       "hasGroup": true,
       "impressions": [],
@@ -17493,6 +18949,7 @@
     "3T": {
       "startMs": 15427080,
       "endMs": 15480040,
+      "choicePointId": null,
       "defaultNext": "3X",
       "hasGroup": true,
       "impressions": [],
@@ -17502,6 +18959,7 @@
     "5G": {
       "startMs": 15480040,
       "endMs": 15497360,
+      "choicePointId": null,
       "defaultNext": "SS1",
       "hasGroup": true,
       "impressions": [],
@@ -17511,6 +18969,7 @@
     "5T": {
       "startMs": 15497360,
       "endMs": 15538120,
+      "choicePointId": null,
       "defaultNext": "5AD",
       "hasGroup": true,
       "impressions": [],
@@ -17520,6 +18979,7 @@
     "ZB": {
       "startMs": 15538120,
       "endMs": 15584480,
+      "choicePointId": null,
       "defaultNext": "2B",
       "hasGroup": false,
       "impressions": [],
@@ -17559,6 +19019,7 @@
     "Z1": {
       "startMs": 15584480,
       "endMs": 15632840,
+      "choicePointId": "Z1",
       "defaultNext": "3C",
       "hasGroup": false,
       "impressions": [],
@@ -17603,6 +19064,7 @@
     "Z2": {
       "startMs": 15632840,
       "endMs": 15658680,
+      "choicePointId": null,
       "defaultNext": "3J",
       "hasGroup": true,
       "impressions": [],
@@ -17612,6 +19074,7 @@
     "Z3": {
       "startMs": 15658680,
       "endMs": 15685000,
+      "choicePointId": null,
       "defaultNext": "3X",
       "hasGroup": true,
       "impressions": [],
@@ -17621,6 +19084,7 @@
     "Z3cd": {
       "startMs": 15685000,
       "endMs": 15715120,
+      "choicePointId": null,
       "defaultNext": "3X",
       "hasGroup": true,
       "impressions": [],
@@ -17630,6 +19094,7 @@
     "Z4": {
       "startMs": 15715120,
       "endMs": 15752760,
+      "choicePointId": "Z4",
       "defaultNext": "3Y",
       "hasGroup": false,
       "impressions": [],
@@ -17671,6 +19136,7 @@
     "Z4cd": {
       "startMs": 15752760,
       "endMs": 15799800,
+      "choicePointId": "Z4cd",
       "defaultNext": "3Y",
       "hasGroup": false,
       "impressions": [],
@@ -17712,6 +19178,7 @@
     "ZD": {
       "startMs": 15799800,
       "endMs": 15858920,
+      "choicePointId": null,
       "defaultNext": "3AD",
       "hasGroup": false,
       "impressions": [],
@@ -17751,6 +19218,7 @@
     "ZE": {
       "startMs": 15858920,
       "endMs": 15920040,
+      "choicePointId": null,
       "defaultNext": "3AD",
       "hasGroup": false,
       "impressions": [],
@@ -17790,6 +19258,7 @@
     "SS1": {
       "startMs": 15920040,
       "endMs": 15951680,
+      "choicePointId": "SS1",
       "defaultNext": "R3",
       "hasGroup": false,
       "impressions": [],
@@ -17829,6 +19298,7 @@
     "SS2": {
       "startMs": 15951680,
       "endMs": 15983280,
+      "choicePointId": null,
       "defaultNext": "R1",
       "hasGroup": false,
       "impressions": [],
@@ -17868,6 +19338,7 @@
     "R1": {
       "startMs": 15983280,
       "endMs": 16016160,
+      "choicePointId": null,
       "defaultNext": "3AJ",
       "hasGroup": true,
       "impressions": [],
@@ -17877,6 +19348,7 @@
     "SS3": {
       "startMs": 16016160,
       "endMs": 16047760,
+      "choicePointId": null,
       "defaultNext": "R2",
       "hasGroup": false,
       "impressions": [],
@@ -17916,6 +19388,7 @@
     "SS4": {
       "startMs": 16047760,
       "endMs": 16079360,
+      "choicePointId": null,
       "defaultNext": "R4",
       "hasGroup": false,
       "impressions": [],
@@ -17955,6 +19428,7 @@
     "SS5": {
       "startMs": 16079360,
       "endMs": 16110960,
+      "choicePointId": null,
       "defaultNext": "Z62b",
       "hasGroup": false,
       "impressions": [],
@@ -17986,6 +19460,7 @@
     "SS6": {
       "startMs": 16110960,
       "endMs": 16142560,
+      "choicePointId": "SS6",
       "defaultNext": "R3",
       "hasGroup": false,
       "impressions": [],
@@ -18027,6 +19502,7 @@
     "R3": {
       "startMs": 16142560,
       "endMs": 16172720,
+      "choicePointId": null,
       "defaultNext": "2B",
       "hasGroup": true,
       "impressions": [],
@@ -18036,6 +19512,7 @@
     "SS7": {
       "startMs": 16172720,
       "endMs": 16204320,
+      "choicePointId": "SS7",
       "defaultNext": "5H",
       "hasGroup": false,
       "impressions": [],
@@ -18077,6 +19554,7 @@
     "SS8": {
       "startMs": 16204320,
       "endMs": 16235920,
+      "choicePointId": "SS8",
       "defaultNext": "5H",
       "hasGroup": false,
       "impressions": [],
@@ -18118,6 +19596,7 @@
     "SS9": {
       "startMs": 16235920,
       "endMs": 16267520,
+      "choicePointId": "SS9",
       "defaultNext": "5H",
       "hasGroup": false,
       "impressions": [],
@@ -18159,6 +19638,7 @@
     "SS11": {
       "startMs": 16267520,
       "endMs": 16299160,
+      "choicePointId": null,
       "defaultNext": "3Ax",
       "hasGroup": false,
       "impressions": [
@@ -18217,6 +19697,7 @@
     "SS12": {
       "startMs": 16299160,
       "endMs": 16330840,
+      "choicePointId": "SS12",
       "defaultNext": "3Ax",
       "hasGroup": false,
       "impressions": [
@@ -18275,6 +19756,7 @@
     "SS14": {
       "startMs": 16330840,
       "endMs": 16362480,
+      "choicePointId": null,
       "defaultNext": "3Xxa",
       "hasGroup": false,
       "impressions": [
@@ -18333,6 +19815,7 @@
     "3Xxc": {
       "startMs": 16362480,
       "endMs": 16393320,
+      "choicePointId": null,
       "defaultNext": "3Vbs",
       "hasGroup": false,
       "impressions": [],
@@ -18376,6 +19859,7 @@
     "SS16": {
       "startMs": 16393320,
       "endMs": 16424960,
+      "choicePointId": "SS16",
       "defaultNext": "3Vx",
       "hasGroup": false,
       "impressions": [
@@ -18434,6 +19918,7 @@
     "SS18": {
       "startMs": 16424960,
       "endMs": 16456600,
+      "choicePointId": "SS18",
       "defaultNext": "3Vx",
       "hasGroup": false,
       "impressions": [
@@ -18484,6 +19969,7 @@
     "SS19": {
       "startMs": 16456600,
       "endMs": 16488240,
+      "choicePointId": "SS19",
       "defaultNext": "3Nx",
       "hasGroup": false,
       "impressions": [
@@ -18542,6 +20028,7 @@
     "R5": {
       "startMs": 16488240,
       "endMs": 16522800,
+      "choicePointId": null,
       "defaultNext": "3R",
       "hasGroup": true,
       "impressions": [],
@@ -18551,6 +20038,7 @@
     "SS21": {
       "startMs": 16522800,
       "endMs": 16554400,
+      "choicePointId": "SS21",
       "defaultNext": "5H",
       "hasGroup": false,
       "impressions": [],
@@ -18592,6 +20080,7 @@
     "SS22": {
       "startMs": 16554400,
       "endMs": 16586000,
+      "choicePointId": null,
       "defaultNext": "5H",
       "hasGroup": false,
       "impressions": [],
@@ -18633,6 +20122,7 @@
     "SS50": {
       "startMs": 16586000,
       "endMs": 16617600,
+      "choicePointId": null,
       "defaultNext": "0cr2",
       "hasGroup": false,
       "impressions": [
@@ -18719,6 +20209,7 @@
     "R3cd": {
       "startMs": 16617600,
       "endMs": 16659200,
+      "choicePointId": null,
       "defaultNext": "2B",
       "hasGroup": true,
       "impressions": [
@@ -18747,6 +20238,7 @@
     "R4cd": {
       "startMs": 16659200,
       "endMs": 16697400,
+      "choicePointId": null,
       "defaultNext": "3M",
       "hasGroup": false,
       "impressions": [
@@ -18775,6 +20267,7 @@
     "SS53": {
       "startMs": 16697400,
       "endMs": 16729000,
+      "choicePointId": null,
       "defaultNext": "0cr2",
       "hasGroup": false,
       "impressions": [],
@@ -18816,6 +20309,7 @@
     "SS54": {
       "startMs": 16729000,
       "endMs": 16760600,
+      "choicePointId": null,
       "defaultNext": "0cr2",
       "hasGroup": false,
       "impressions": [
@@ -18900,6 +20394,7 @@
     "SS55": {
       "startMs": 16760600,
       "endMs": 16792200,
+      "choicePointId": null,
       "defaultNext": "0cr2",
       "hasGroup": false,
       "impressions": [
@@ -18986,6 +20481,7 @@
     "R1cd": {
       "startMs": 16792200,
       "endMs": 16839200,
+      "choicePointId": null,
       "defaultNext": "3AJ",
       "hasGroup": true,
       "impressions": [
@@ -19014,6 +20510,7 @@
     "S44B": {
       "startMs": 16839200,
       "endMs": 16899760,
+      "choicePointId": "S44B",
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19053,6 +20550,7 @@
     "S34B": {
       "startMs": 16899760,
       "endMs": 16960360,
+      "choicePointId": "S34B",
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19092,6 +20590,7 @@
     "S35B": {
       "startMs": 16960360,
       "endMs": 17020920,
+      "choicePointId": null,
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19131,6 +20630,7 @@
     "S59B": {
       "startMs": 17020920,
       "endMs": 17081480,
+      "choicePointId": null,
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19170,6 +20670,7 @@
     "S36B": {
       "startMs": 17081480,
       "endMs": 17142040,
+      "choicePointId": "S36B",
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19209,6 +20710,7 @@
     "S37B": {
       "startMs": 17142040,
       "endMs": 17202600,
+      "choicePointId": "S37B",
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19248,6 +20750,7 @@
     "S38B": {
       "startMs": 17202600,
       "endMs": 17263160,
+      "choicePointId": "S38B",
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19287,6 +20790,7 @@
     "S38A": {
       "startMs": 17263160,
       "endMs": 17323400,
+      "choicePointId": "S38A",
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19326,6 +20830,7 @@
     "S44A": {
       "startMs": 17323400,
       "endMs": 17383640,
+      "choicePointId": "S44A",
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19365,6 +20870,7 @@
     "S34A": {
       "startMs": 17383640,
       "endMs": 17443880,
+      "choicePointId": "S34A",
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19404,6 +20910,7 @@
     "S59A": {
       "startMs": 17443880,
       "endMs": 17504120,
+      "choicePointId": null,
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19443,6 +20950,7 @@
     "S35A": {
       "startMs": 17504120,
       "endMs": 17564360,
+      "choicePointId": null,
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19482,6 +20990,7 @@
     "S36A": {
       "startMs": 17564360,
       "endMs": 17624600,
+      "choicePointId": "S36A",
       "defaultNext": "0cr1",
       "hasGroup": false,
       "impressions": [],
@@ -19521,6 +21030,7 @@
     "Z62a": {
       "startMs": 17624600,
       "endMs": 17670000,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [],
@@ -19560,6 +21070,7 @@
     "Z62b": {
       "startMs": 17670000,
       "endMs": 17711600,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [],
@@ -19599,6 +21110,7 @@
     "Z62c": {
       "startMs": 17711600,
       "endMs": 17768520,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [
@@ -19657,6 +21169,7 @@
     "Z62d": {
       "startMs": 17768520,
       "endMs": 17820320,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [
@@ -19715,6 +21228,7 @@
     "Z62e": {
       "startMs": 17820320,
       "endMs": 17868840,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [],
@@ -19754,6 +21268,7 @@
     "Z62f": {
       "startMs": 17868840,
       "endMs": 17913600,
+      "choicePointId": null,
       "defaultNext": "7A",
       "hasGroup": false,
       "impressions": [],
@@ -19793,6 +21308,7 @@
     "Z61a": {
       "startMs": 17913600,
       "endMs": 17959000,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -19832,6 +21348,7 @@
     "Z61b": {
       "startMs": 17959000,
       "endMs": 18000600,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -19871,6 +21388,7 @@
     "Z61c": {
       "startMs": 18000600,
       "endMs": 18057520,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [
@@ -19929,6 +21447,7 @@
     "Z61d": {
       "startMs": 18057520,
       "endMs": 18109320,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [
@@ -19987,6 +21506,7 @@
     "Z61e": {
       "startMs": 18109320,
       "endMs": 18157840,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -20026,6 +21546,7 @@
     "Z61f": {
       "startMs": 18157840,
       "endMs": 18202600,
+      "choicePointId": null,
       "defaultNext": "6A",
       "hasGroup": false,
       "impressions": [],
@@ -20065,6 +21586,7 @@
     "Z7a": {
       "startMs": 18202600,
       "endMs": 18229000,
+      "choicePointId": null,
       "defaultNext": "5V",
       "hasGroup": true,
       "impressions": [],
@@ -20074,6 +21596,7 @@
     "Z7b": {
       "startMs": 18229000,
       "endMs": 18252000,
+      "choicePointId": null,
       "defaultNext": "5V",
       "hasGroup": true,
       "impressions": [],
@@ -20083,6 +21606,7 @@
     "Z7d": {
       "startMs": 18252000,
       "endMs": 18288600,
+      "choicePointId": null,
       "defaultNext": "5V",
       "hasGroup": true,
       "impressions": [
@@ -20111,6 +21635,7 @@
     "Z7e": {
       "startMs": 18288600,
       "endMs": 18320240,
+      "choicePointId": null,
       "defaultNext": "5V",
       "hasGroup": true,
       "impressions": [],
@@ -20120,6 +21645,7 @@
     "Z7f": {
       "startMs": 18320240,
       "endMs": 18348240,
+      "choicePointId": null,
       "defaultNext": "5V",
       "hasGroup": true,
       "impressions": [],
@@ -20129,6 +21655,7 @@
     "8KB": {
       "startMs": 18348240,
       "endMs": 18353800,
+      "choicePointId": null,
       "defaultNext": "0Cr4",
       "hasGroup": true,
       "impressions": [],
@@ -20138,6 +21665,7 @@
     "8KA": {
       "startMs": 18353800,
       "endMs": 18359040,
+      "choicePointId": null,
       "defaultNext": "0Cr4",
       "hasGroup": true,
       "impressions": [],
@@ -20147,6 +21675,7 @@
     "0cr3": {
       "startMs": 18359040,
       "endMs": 18515280,
+      "choicePointId": null,
       "defaultNext": "IDNT",
       "hasGroup": false,
       "impressions": [],
@@ -20156,6 +21685,7 @@
     "0Cr4": {
       "startMs": 18515280,
       "endMs": 18595160,
+      "choicePointId": null,
       "defaultNext": "IDNT",
       "hasGroup": false,
       "impressions": [],
@@ -20171,6 +21701,7 @@
     "0cr1": {
       "startMs": 18595160,
       "endMs": 18646200,
+      "choicePointId": null,
       "defaultNext": "IDNT",
       "hasGroup": false,
       "impressions": [],
@@ -20186,6 +21717,7 @@
     "0cr2": {
       "startMs": 18646200,
       "endMs": 18724240,
+      "choicePointId": null,
       "defaultNext": "IDNT",
       "hasGroup": false,
       "impressions": [],
@@ -20201,6 +21733,7 @@
     "IDNT": {
       "startMs": 18724240,
       "endMs": 18734000,
+      "choicePointId": null,
       "defaultNext": null,
       "hasGroup": false,
       "impressions": [],

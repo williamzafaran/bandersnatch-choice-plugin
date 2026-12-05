@@ -76,7 +76,25 @@ namespace Jellyfin.Plugin.BandersnatchChoice
         // index.html injection
         // ---------------------------------------------------------------
 
+        /// <summary>
+        /// Refreshes the cache-busting asset tags in Jellyfin's index.html.
+        /// </summary>
+        public (bool Updated, string CacheTag, string? IndexPath, string? Error) RefreshWebAssets(bool forceNewTag = true)
+        {
+            var tag = forceNewTag
+                ? DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString("x")
+                : Assembly.GetExecutingAssembly().ManifestModule.ModuleVersionId.ToString("N")[..8];
+            return InjectWebAssetsInternal(tag);
+        }
+
         private void InjectWebAssets()
+        {
+            var tag = Assembly.GetExecutingAssembly()
+                .ManifestModule.ModuleVersionId.ToString("N")[..8];
+            InjectWebAssetsInternal(tag);
+        }
+
+        private (bool Updated, string CacheTag, string? IndexPath, string? Error) InjectWebAssetsInternal(string cacheBust)
         {
             try
             {
@@ -84,19 +102,17 @@ namespace Jellyfin.Plugin.BandersnatchChoice
                 if (webPath == null)
                 {
                     _logger.LogWarning("[BandersnatchChoice] Could not locate Jellyfin web directory. Script injection skipped.");
-                    return;
+                    return (false, cacheBust, null, "Could not locate Jellyfin web directory.");
                 }
 
                 var indexPath = Path.Combine(webPath, "index.html");
                 if (!File.Exists(indexPath))
                 {
                     _logger.LogWarning("[BandersnatchChoice] index.html not found at {Path}. Injection skipped.", indexPath);
-                    return;
+                    return (false, cacheBust, indexPath, "index.html not found.");
                 }
 
                 var original = File.ReadAllText(indexPath);
-                var cacheBust = Assembly.GetExecutingAssembly()
-                    .ManifestModule.ModuleVersionId.ToString("N")[..8];
 
                 var injection =
                     $"\n    <link rel=\"stylesheet\" href=\"/BandersnatchChoice/Assets/bandersnatch.css?v={cacheBust}\">" +
@@ -119,16 +135,18 @@ namespace Jellyfin.Plugin.BandersnatchChoice
                 if (string.Equals(content, original, StringComparison.Ordinal))
                 {
                     _logger.LogInformation("[BandersnatchChoice] Cache-busted scripts already up-to-date in index.html ({Tag}).", cacheBust);
-                    return;
+                    return (false, cacheBust, indexPath, null);
                 }
 
                 File.WriteAllText(indexPath, content);
 
                 _logger.LogInformation("[BandersnatchChoice] Injected interactive scripts (v={Tag}) into {Path}.", cacheBust, indexPath);
+                return (true, cacheBust, indexPath, null);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "[BandersnatchChoice] Failed to inject web assets.");
+                return (false, cacheBust, null, ex.Message);
             }
         }
 

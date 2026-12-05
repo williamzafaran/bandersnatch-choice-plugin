@@ -62,7 +62,7 @@
                         <span>Auto-detect Bandersnatch</span>
                     </label>
                     <div class="fieldDescription">
-                        Matches by title (contains "Bandersnatch") <strong>and</strong> duration (~5h 12m).
+                        Matches video items by title (contains "Bandersnatch") <strong>and</strong> duration (~5h 12m).
                         Only activates for the full interactive cut.
                     </div>
 
@@ -83,7 +83,7 @@
                     </div>
 
                     <!-- Poster preview card -->
-                    <div id="posterContainer" style="display:none; margin-top:14px; display:flex; align-items:flex-start; gap:14px; display:none;">
+                    <div id="posterContainer" style="display:none; margin-top:14px; align-items:flex-start; gap:14px;">
                         <img id="itemPoster"
                              style="height:180px; border-radius:6px; box-shadow:0 3px 10px rgba(0,0,0,.6); flex-shrink:0;"
                              alt="Bandersnatch poster" />
@@ -109,8 +109,7 @@
                 <h3 class="sectionTitle">Chapter Markers</h3>
                 <p class="fieldDescription">
                     Writes all 250 Bandersnatch segment timestamps as Jellyfin chapter markers
-                    on the item. Lets you see segment boundaries in the seekbar and jump between them.
-                    Save settings first if you just changed the Item ID.
+                    on the item. Uses the Manual Item ID above (or auto-detects the interactive cut if blank).
                 </p>
 
                 <button is="emby-button" type="button" id="btnGenerateChapters"
@@ -121,6 +120,24 @@
                 <div id="chapterStatus" style="margin-top:12px; font-size:.9em;"></div>
             </div>
 
+            <!-- ── Cache & Story Progress ─────────────────────────────────── -->
+            <div class="verticalSection"
+                 style="margin-top:2em; padding-top:1.5em; border-top:1px solid rgba(255,255,255,0.12);">
+                <h3 class="sectionTitle">Cache &amp; Story State</h3>
+                <p class="fieldDescription">
+                    Clears saved interactive story state in your browser, purges cached web assets,
+                    and refreshes the plugin's cache-busting tag in Jellyfin's <code>index.html</code>.
+                    Useful right after upgrading the plugin.
+                </p>
+
+                <button is="emby-button" type="button" id="btnClearCache"
+                        class="raised button-cancel">
+                    <span>Clear Cache &amp; Reset Story State</span>
+                </button>
+
+                <div id="cacheStatus" style="margin-top:12px; font-size:.9em;"></div>
+            </div>
+
         </div>
     </div>
 
@@ -128,14 +145,8 @@
         /* global ApiClient, Dashboard */
         (function () {
             const pluginId = 'c7d8e9f0-a1b2-4c3d-8e5f-6a7b8c9d0e1f';
-            const API      = '/BandersnatchChoice';
+            const API      = 'BandersnatchChoice'; // No leading slash — ApiClient.getUrl prepends base + '/'
 
-            // ── Helpers ───────────────────────────────────────────────────────
-
-            /**
-             * GET: use ApiClient.getJSON — it reliably adds auth headers and parses JSON.
-             * POST: use ApiClient.ajax with dataType:'json'.
-             */
             function apiGet(path) {
                 return ApiClient.getJSON(ApiClient.getUrl(path));
             }
@@ -151,39 +162,50 @@
             // ── Detect item & show poster ─────────────────────────────────────
 
             function detectAndShowItem() {
-                const statusEl    = document.getElementById('detectionStatus');
-                const posterEl    = document.getElementById('posterContainer');
-                const posterImg   = document.getElementById('itemPoster');
-                const nameEl      = document.getElementById('itemNameLabel');
-                const idEl        = document.getElementById('itemIdLabel');
-                const idField     = document.getElementById('txtManualItemId');
+                const statusEl  = document.getElementById('detectionStatus');
+                const posterEl  = document.getElementById('posterContainer');
+                const posterImg = document.getElementById('itemPoster');
+                const nameEl    = document.getElementById('itemNameLabel');
+                const idEl      = document.getElementById('itemIdLabel');
+                const idField   = document.getElementById('txtManualItemId');
+                const autoChk   = document.getElementById('chkAutoDetect');
+
+                const manualVal = idField.value.trim();
+                const autoVal   = autoChk.checked;
 
                 statusEl.textContent = '🔍 Detecting…';
                 statusEl.style.color = '';
 
-                apiGet(`${API}/DetectItem`)
+                const qs = new URLSearchParams({
+                    autoDetect: String(autoVal),
+                    _: String(Date.now())
+                });
+                if (manualVal) qs.set('manualId', manualVal);
+
+                apiGet(`${API}/DetectItem?${qs.toString()}`)
                     .then(function (result) {
                         if (!result || !result.found) {
-                            statusEl.textContent = '⚠️ Bandersnatch not found in library';
+                            if (result && result.manualNotFound) {
+                                statusEl.textContent = '⚠️ Manual Item ID not found in library';
+                            } else if (!autoVal) {
+                                statusEl.textContent = 'ℹ️ Auto-detect disabled and no Manual Item ID set';
+                            } else {
+                                statusEl.textContent = '⚠️ Bandersnatch not found in library';
+                            }
                             statusEl.style.color = '#ff9800';
                             posterEl.style.display = 'none';
                             return;
                         }
 
-                        // Show status
                         const tag = result.source === 'manual' ? '📌 Manual' : '✅ Auto-detected';
                         statusEl.textContent = `${tag}: ${result.name}`;
                         statusEl.style.color = '#4caf50';
 
-                        // Auto-fill ID field if it's blank
-                        if (!idField.value.trim()) {
+                        if (!manualVal) {
                             idField.value = result.itemId;
                         }
 
-                        // Poster preview
-                        const posterUrl = ApiClient.getUrl(
-                            `/Items/${result.itemId}/Images/Primary?maxHeight=200&quality=90`);
-                        posterImg.src     = posterUrl;
+                        posterImg.src      = ApiClient.getUrl(`Items/${result.itemId}/Images/Primary?maxHeight=200&quality=90`);
                         nameEl.textContent = result.name;
                         idEl.textContent   = result.itemId;
                         posterEl.style.display = 'flex';
@@ -197,16 +219,23 @@
 
             // ── Load config ───────────────────────────────────────────────────
 
+            let loadingConfig = false;
             function loadConfig() {
-                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                    document.getElementById('chkEnabled').checked     = config.Enabled !== false;
-                    document.getElementById('txtLeadIn').value         = config.LeadInSeconds ?? 10;
-                    document.getElementById('chkAutoDetect').checked   = config.AutoDetect !== false;
-                    document.getElementById('txtManualItemId').value   = config.ManualItemId ?? '';
+                if (loadingConfig) return;
+                loadingConfig = true;
 
-                    // After loading config, try detecting the item
-                    detectAndShowItem();
-                });
+                ApiClient.getPluginConfiguration(pluginId)
+                    .then(function (config) {
+                        document.getElementById('chkEnabled').checked   = config.Enabled !== false;
+                        document.getElementById('txtLeadIn').value       = config.LeadInSeconds ?? 10;
+                        document.getElementById('chkAutoDetect').checked = config.AutoDetect !== false;
+                        document.getElementById('txtManualItemId').value = config.ManualItemId ?? '';
+
+                        detectAndShowItem();
+                    })
+                    .finally(function () {
+                        loadingConfig = false;
+                    });
             }
 
             // ── Save config ───────────────────────────────────────────────────
@@ -223,17 +252,14 @@
 
                         ApiClient.updatePluginConfiguration(pluginId, config).then(function () {
                             Dashboard.processPluginConfigurationUpdateResult();
-                            // Re-detect after saving (manual ID may have changed)
-                            setTimeout(detectAndShowItem, 300);
+                            setTimeout(detectAndShowItem, 250);
 
-                            // Auto-generate chapter marks when a manual ID is set
                             const savedId = config.ManualItemId;
                             if (savedId) {
                                 const chapterStatusEl = document.getElementById('chapterStatus');
                                 chapterStatusEl.style.color = '';
                                 chapterStatusEl.textContent = '⏳ Auto-generating chapter marks…';
-                                const url = `${API}/GenerateChapters?itemId=${encodeURIComponent(savedId)}`;
-                                apiPost(url)
+                                apiPost(`${API}/GenerateChapters?itemId=${encodeURIComponent(savedId)}`)
                                     .then(function (r) {
                                         chapterStatusEl.style.color = '#4caf50';
                                         chapterStatusEl.textContent =
@@ -242,16 +268,22 @@
                                     .catch(function () {
                                         chapterStatusEl.style.color = '#ff9800';
                                         chapterStatusEl.textContent =
-                                            '⚠️ Chapter generation failed — item may not be in library yet.';
+                                            '⚠️ Chapter generation failed — verify Item ID points to a video item.';
                                     });
                             }
                         });
                     });
                 });
 
-            // Re-detect when auto-detect checkbox is toggled
             document.getElementById('chkAutoDetect')
                 .addEventListener('change', detectAndShowItem);
+
+            let idDebounce = null;
+            document.getElementById('txtManualItemId')
+                .addEventListener('input', function () {
+                    clearTimeout(idDebounce);
+                    idDebounce = setTimeout(detectAndShowItem, 400);
+                });
 
             // ── Generate Chapter Marks ────────────────────────────────────────
 
@@ -278,10 +310,10 @@
                             statusEl.style.color = '#f44336';
                             if (err && err.status === 404) {
                                 statusEl.textContent =
-                                    '❌ Item not found. Make sure Bandersnatch is in your library and try saving the Item ID first.';
+                                    '❌ Item not found. Make sure Bandersnatch is in your library or set the Manual Item ID.';
                             } else {
                                 statusEl.textContent =
-                                    `❌ Failed: ${err && err.statusText ? err.statusText : 'Server error — check Jellyfin logs.'}`;
+                                    `❌ Failed: ${(err && (err.statusText || err.message)) || 'Server error — check Jellyfin logs.'}`;
                             }
                         })
                         .finally(function () {
@@ -289,10 +321,60 @@
                         });
                 });
 
-            // ── Init ─────────────────────────────────────────────────────────
+            // ── Clear Cache & Reset Story State ───────────────────────────────
 
-            document.getElementById('BandersnatchChoicePage')
-                .addEventListener('pageshow', loadConfig);
+            document.getElementById('btnClearCache')
+                .addEventListener('click', async function () {
+                    const statusEl = document.getElementById('cacheStatus');
+                    const btn      = document.getElementById('btnClearCache');
+
+                    btn.setAttribute('disabled', 'disabled');
+                    statusEl.style.color = '';
+                    statusEl.textContent = '⏳ Clearing browser state and refreshing server asset tags…';
+
+                    let removedStates = 0;
+                    try {
+                        for (let i = localStorage.length - 1; i >= 0; i--) {
+                            const key = localStorage.key(i);
+                            if (key && key.startsWith('bc_state_')) {
+                                localStorage.removeItem(key);
+                                removedStates++;
+                            }
+                        }
+                    } catch { /* storage blocked */ }
+
+                    try {
+                        if (window.caches && caches.keys) {
+                            const names = await caches.keys();
+                            await Promise.all(names.map(function (n) { return caches.delete(n); }));
+                        }
+                    } catch { /* CacheStorage blocked */ }
+
+                    try {
+                        const res = await apiPost(`${API}/ClearCache`);
+                        statusEl.style.color = '#4caf50';
+                        if (res && res.error) {
+                            statusEl.textContent =
+                                `✅ Cleared ${removedStates} story state(s) & browser cache (index.html tag skipped: ${res.error}). Hard-refresh (Ctrl+Shift+R).`;
+                        } else {
+                            statusEl.textContent =
+                                `✅ Cleared ${removedStates} story state(s) & browser cache; asset tag refreshed (v=${res.cacheTag}). Reload the page to apply.`;
+                        }
+                    } catch {
+                        statusEl.style.color = '#ff9800';
+                        statusEl.textContent =
+                            `⚠️ Cleared ${removedStates} story state(s) locally, but server ClearCache failed. Try hard-refreshing (Ctrl+Shift+R).`;
+                    } finally {
+                        btn.removeAttribute('disabled');
+                    }
+                });
+
+            // ── Init (Jellyfin 10.9 fires viewshow; older views use pageshow) ─
+
+            const pageEl = document.getElementById('BandersnatchChoicePage');
+            pageEl.addEventListener('viewshow', loadConfig);
+            pageEl.addEventListener('pageshow', loadConfig);
+            loadConfig();
         })();
     </script>
 </div>

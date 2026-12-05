@@ -21,7 +21,7 @@
     const API            = '/BandersnatchChoice';
     const TITLE_KEY      = 'bandersnatch';
     const DURATION_MS    = 18_734_000;          // expected full-cut length
-    const DURATION_TOL   = 60_000;              // ±60 s tolerance
+    const DURATION_TOL   = 1_800_000;           // ±30 min tolerance
     const MIN_SEEK_DELTA = 2;                   // seconds — ignore micro-seeks inside same segment
 
     // ================================================================
@@ -84,13 +84,24 @@
     let controlsObserver = null;
     let styleInjected    = false;
     let appearanceToken  = 0;
+    let lastVideoSrc     = '';
+    let lastRouteItemId  = null;
 
     // ================================================================
     // ENTRY POINT
     // ================================================================
 
+    function captureRouteItemId() {
+        const m = (window.location.hash + window.location.search)
+            .match(/[?&#]id=([a-f0-9-]{32,36})/i);
+        if (m) lastRouteItemId = normalizeId(m[1]);
+    }
+
     function init() {
-        console.log('[Bandersnatch] Plugin v2.1 loaded — watching for video.');
+        console.log('[Bandersnatch] Plugin v2.1.2 loaded — watching for video.');
+        captureRouteItemId();
+        window.addEventListener?.('hashchange', captureRouteItemId);
+        window.addEventListener?.('popstate', captureRouteItemId);
         domObserver = new MutationObserver(onDOMChange);
         domObserver.observe(document.body, { childList: true, subtree: true });
         document.addEventListener('fullscreenchange', mountOverlaysToHost);
@@ -106,6 +117,13 @@
         const el = document.querySelector('video');
         if (el && el !== video) {
             onVideoAppeared(el);
+        } else if (el && el === video) {
+            const curSrc = el.currentSrc || el.src || '';
+            if (curSrc && lastVideoSrc && curSrc !== lastVideoSrc) {
+                console.log('[Bandersnatch] Video src changed — re-detecting fresh movie session.');
+                onVideoRemoved();
+                onVideoAppeared(el);
+            }
         } else if (!el && video) {
             onVideoRemoved();
         }
@@ -114,15 +132,16 @@
     async function onVideoAppeared(videoEl) {
         const myToken = ++appearanceToken;
         video = videoEl;
+        lastVideoSrc = videoEl.currentSrc || videoEl.src || '';
         videoAppearedAt = Date.now();
         console.log('[Bandersnatch] Video element found — resolving item ID.');
 
         let itemId = null;
-        for (let i = 0; i < 6; i++) {
-            await sleep(500);
-            if (myToken !== appearanceToken || video !== videoEl) return;
+        for (let i = 0; i < 16; i++) {
             itemId = await resolveCurrentItemId(videoEl);
             if (itemId) break;
+            await sleep(500);
+            if (myToken !== appearanceToken || video !== videoEl) return;
         }
         if (!itemId) { console.warn('[Bandersnatch] Item ID unresolved — giving up.'); return; }
 
@@ -139,6 +158,7 @@
 
         console.log('[Bandersnatch] Bandersnatch detected — activating interactive mode.');
         currentItemId = itemId;
+        lastVideoSrc = videoEl.currentSrc || videoEl.src || lastVideoSrc;
 
         metadata = await fetchMetadata();
         if (myToken !== appearanceToken || video !== videoEl) return;
@@ -169,12 +189,15 @@
 
         document.removeEventListener('keydown', onChoiceKeyDown, true);
         if (video) {
-            video.removeEventListener('timeupdate', onTimeUpdate);
-            video.removeEventListener('seeking',    onSeeking);
-            video.removeEventListener('seeked',     onSeeked);
+            video.removeEventListener('timeupdate',     onTimeUpdate);
+            video.removeEventListener('seeking',        onSeeking);
+            video.removeEventListener('seeked',         onSeeked);
+            video.removeEventListener('loadedmetadata', onLoadedMetadata);
+            video.removeEventListener('emptied',        onVideoEmptied);
         }
 
         video = null;
+        lastVideoSrc = '';
         currentItemId = null;
         metadata = null;
         activeMoment = null;
@@ -193,14 +216,15 @@
     // ================================================================
 
     async function resolveCurrentItemId(videoEl) {
-        const src = videoEl?.src || videoEl?.querySelector?.('source')?.src || '';
+        const src = videoEl?.currentSrc || videoEl?.src || videoEl?.querySelector?.('source')?.src || '';
         if (src && !src.startsWith('blob:')) {
-            const m = src.match(/\/Videos\/([a-f0-9]{8,})\//i);
-            if (m) return m[1];
+            const m = src.match(/\/Videos\/([a-f0-9-]{8,})\//i);
+            if (m) return normalizeId(m[1]);
         }
+        captureRouteItemId();
         const hashId = (window.location.hash + window.location.search)
-            .match(/[?&#]id=([a-f0-9]{32})/i)?.[1];
-        if (hashId) return hashId;
+            .match(/[?&#]id=([a-f0-9-]{32,36})/i)?.[1];
+        if (hashId) return normalizeId(hashId);
 
         const uid = (() => {
             try { return window.ApiClient?.getCurrentUserId?.() ?? null; } catch { return null; }
@@ -231,6 +255,7 @@
                 if (found) return found;
             }
         } catch { /* network */ }
+        if (lastRouteItemId) return lastRouteItemId;
         return null;
     }
 
@@ -367,13 +392,15 @@
     function verifyInitialPlaybackPosition() {
         if (!video || !currentSegmentId) return;
         const cur = video.currentTime;
-        // Fresh start at 0:00 while old session history existed -> treat as fresh run
-        if (cur < 2 && currentSegmentId !== (metadata?.initialSegment || '1A')) {
+        const initSeg = metadata?.initialSegment || '1A';
+        // Fresh start near 0:00 -> reset stale history/flags for a clean new playthrough
+        if (cur < 5 && (segmentHistory.length > 0 || currentSegmentId !== initSeg || completedMoments.size > 0 || appliedImpressions.size > 0)) {
+            console.log('[Bandersnatch] Fresh movie session detected at start — resetting to', initSeg);
             resetToStart();
             return;
         }
         // Resumed mid-file outside tracked segment (e.g. different device / cleared storage / Jellyfin resume)
-        if (cur > 2 && !isTimeInsideSegment(cur, currentSegmentId, 3)) {
+        if (cur >= 5 && !isTimeInsideSegment(cur, currentSegmentId, 3)) {
             showAmbiguousPrompt();
         }
     }
@@ -591,9 +618,35 @@
     // ================================================================
 
     function attachVideoListeners() {
-        video.addEventListener('timeupdate', onTimeUpdate);
-        video.addEventListener('seeking',    onSeeking);
-        video.addEventListener('seeked',     onSeeked);
+        video.addEventListener('timeupdate',     onTimeUpdate);
+        video.addEventListener('seeking',        onSeeking);
+        video.addEventListener('seeked',         onSeeked);
+        video.addEventListener('loadedmetadata', onLoadedMetadata);
+        video.addEventListener('emptied',        onVideoEmptied);
+    }
+
+    function onLoadedMetadata() {
+        if (!video || !isActive) return;
+        const curSrc = video.currentSrc || video.src || '';
+        if (curSrc && lastVideoSrc && curSrc !== lastVideoSrc) {
+            console.log('[Bandersnatch] New video source loaded — resetting for fresh session.');
+            const el = video;
+            onVideoRemoved();
+            onVideoAppeared(el);
+            return;
+        }
+        lastVideoSrc = curSrc || lastVideoSrc;
+        verifyInitialPlaybackPosition();
+    }
+
+    function onVideoEmptied() {
+        if (!video) return;
+        const el = video;
+        setTimeout(() => {
+            if (video === el && !el.currentSrc && !el.src) {
+                onVideoRemoved();
+            }
+        }, 250);
     }
 
     function onSeeking() {
@@ -662,6 +715,9 @@
     }
 
     function onTimeUpdate() {
+        if (isSeeking && video && video.seeking === false) {
+            isSeeking = false;
+        }
         if (!isSeeking) previousTime = video.currentTime;
         if (!isActive)  return;
 
