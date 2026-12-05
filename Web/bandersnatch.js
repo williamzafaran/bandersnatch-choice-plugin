@@ -28,7 +28,7 @@
     // STATE
     // ================================================================
 
-    let pluginConfig  = { enabled: true, leadInSeconds: 10, autoDetect: true, manualItemId: null };
+    let pluginConfig  = { enabled: true, leadInSeconds: 10, autoDetect: true, manualItemId: null, selectedItemIds: [] };
     let metadata      = null;
     let isActive      = false;
     let currentItemId = null;
@@ -265,7 +265,10 @@
     }
 
     function isBandersnatch(item) {
-        if (pluginConfig.manualItemId && normalizeId(item.Id) === normalizeId(pluginConfig.manualItemId)) return true;
+        const itemId = normalizeId(item.Id);
+        if (itemId && pluginConfig.manualItemId && itemId === normalizeId(pluginConfig.manualItemId)) return true;
+        if (itemId && Array.isArray(pluginConfig.selectedItemIds) &&
+            pluginConfig.selectedItemIds.some(id => normalizeId(id) === itemId)) return true;
         if (!pluginConfig.autoDetect) return false;
         const text = `${item.Name ?? ''} ${item.OriginalTitle ?? ''} ${item.Path ?? ''}`.toLowerCase();
         const titleOk = text.includes(TITLE_KEY);

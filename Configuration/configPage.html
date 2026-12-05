@@ -69,6 +69,30 @@
                     <!-- Detection status line -->
                     <div id="detectionStatus" style="margin-top:10px; font-size:.88em; min-height:1.4em;"></div>
 
+                    <!-- Possible Library Items checklist -->
+                    <div id="candidatesSection" style="margin-top:14px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+                            <span style="font-weight:600; font-size:.95em;">Possible Bandersnatch Items</span>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <input type="text" id="txtCandidateSearch"
+                                       placeholder="Filter by title, path, or ID..."
+                                       style="padding:5px 9px; border-radius:4px; border:1px solid rgba(255,255,255,0.22); background:rgba(0,0,0,0.25); color:inherit; font-size:.88em; min-width:210px;" />
+                                <button is="emby-button" type="button" id="btnRefreshCandidates" class="raised"
+                                        style="margin:0; padding:5px 12px; font-size:.85em;">
+                                    <span>Refresh</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="candidatesList"
+                             style="max-height:260px; overflow-y:auto; border:1px solid rgba(255,255,255,0.14); border-radius:6px; padding:6px 10px; background:rgba(0,0,0,0.18);">
+                            <div style="opacity:.7; font-size:.88em; padding:6px 2px;">Loading library candidates...</div>
+                        </div>
+                        <div class="fieldDescription" style="margin-top:6px;">
+                            The closest match is automatically checked by default. Check or uncheck any items you want
+                            treated as Bandersnatch, then click <strong>Save</strong>.
+                        </div>
+                    </div>
+
                     <!-- Manual Item ID -->
                     <div class="inputContainer" style="margin-top:16px;">
                         <label class="inputLabel inputLabelUnfocused" for="txtManualItemId">
@@ -77,8 +101,7 @@
                         <input type="text" id="txtManualItemId" is="emby-input"
                                placeholder="e.g. a1b2c3d4e5f6..." />
                         <div class="fieldDescription">
-                            Auto-filled if Bandersnatch is detected. Paste your Item ID here if
-                            detection fails — find it in the Jellyfin URL: <code>?id=&lt;ItemId&gt;</code>.
+                            Optional direct override if your item is not listed above — find it in the Jellyfin URL: <code>?id=&lt;ItemId&gt;</code>.
                         </div>
                     </div>
 
@@ -109,7 +132,7 @@
                 <h3 class="sectionTitle">Chapter Markers</h3>
                 <p class="fieldDescription">
                     Writes all 250 Bandersnatch segment timestamps as Jellyfin chapter markers
-                    on the item. Uses the Manual Item ID above (or auto-detects the interactive cut if blank).
+                    on the checked item(s) above (or auto-detects if none are checked).
                 </p>
 
                 <button is="emby-button" type="button" id="btnGenerateChapters"
@@ -159,21 +182,181 @@
                 });
             }
 
-            // ── Detect item & show poster ─────────────────────────────────────
+            // ── Candidate Selection State & Rendering ────────────────────────
 
-            function detectAndShowItem() {
+            let selectedIdsSet    = new Set();
+            let userTouchedChecks = false;
+            let lastCandidates    = [];
+
+            function normalizeId(id) {
+                return (id || '').replace(/-/g, '').toLowerCase().trim();
+            }
+
+            function getEffectiveSelectedIds() {
+                const combined = new Set(selectedIdsSet);
+                const manualId = normalizeId(document.getElementById('txtManualItemId').value);
+                if (manualId) combined.add(manualId);
+                return Array.from(combined);
+            }
+
+            function updatePosterAndSummary(candidates, scannedVideos, manualNotFound) {
                 const statusEl  = document.getElementById('detectionStatus');
                 const posterEl  = document.getElementById('posterContainer');
                 const posterImg = document.getElementById('itemPoster');
                 const nameEl    = document.getElementById('itemNameLabel');
                 const idEl      = document.getElementById('itemIdLabel');
+                const autoVal   = document.getElementById('chkAutoDetect').checked;
+
+                const selectedArr = getEffectiveSelectedIds();
+                const byId = new Map((candidates || []).map(function (c) {
+                    return [normalizeId(c.itemId), c];
+                }));
+
+                if (manualNotFound) {
+                    statusEl.textContent = '⚠️ Manual Item ID not found in library';
+                    statusEl.style.color = '#ff9800';
+                } else if (selectedArr.length > 0) {
+                    const firstCand = byId.get(selectedArr[0]);
+                    const firstName = firstCand ? firstCand.name : selectedArr[0];
+                    const suffix = selectedArr.length > 1
+                        ? ` (+${selectedArr.length - 1} more selected)`
+                        : '';
+                    const prefix = firstCand && firstCand.isBestMatch && !userTouchedChecks
+                        ? '✅ Closest match auto-selected'
+                        : '✅ Selected';
+                    statusEl.textContent = `${prefix}: ${firstName}${suffix} · ${candidates.length} candidate(s) listed from ${scannedVideos ?? 0} videos`;
+                    statusEl.style.color = '#4caf50';
+                } else if (!autoVal) {
+                    statusEl.textContent = `ℹ️ Auto-detect disabled and no items checked (${candidates.length} option(s) listed)`;
+                    statusEl.style.color = '#ff9800';
+                } else {
+                    statusEl.textContent = `⚠️ No clear Bandersnatch match found across ${scannedVideos ?? 0} videos — check an item manually below`;
+                    statusEl.style.color = '#ff9800';
+                }
+
+                const previewId = selectedArr[0] || (candidates[0] && candidates[0].isBestMatch ? normalizeId(candidates[0].itemId) : '');
+                if (!previewId) {
+                    posterEl.style.display = 'none';
+                    return;
+                }
+
+                const previewCand = byId.get(previewId);
+                posterImg.onerror = function () { posterImg.style.display = 'none'; };
+                posterImg.onload  = function () { posterImg.style.display = ''; };
+                posterImg.src     = ApiClient.getUrl(`Items/${previewId}/Images/Primary?maxHeight=200&quality=90`);
+                nameEl.textContent = previewCand
+                    ? (selectedArr.length > 1 ? `${previewCand.name} (+${selectedArr.length - 1} more)` : previewCand.name)
+                    : previewId;
+                idEl.textContent   = selectedArr.length > 1 ? selectedArr.join(', ') : previewId;
+                posterEl.style.display = 'flex';
+            }
+
+            function renderCandidatesList(candidates, scannedVideos, manualNotFound) {
+                const listEl = document.getElementById('candidatesList');
+                listEl.textContent = '';
+
+                if (!candidates || candidates.length === 0) {
+                    const emptyMsg = document.createElement('div');
+                    emptyMsg.style.opacity = '0.75';
+                    emptyMsg.style.fontSize = '0.88em';
+                    emptyMsg.style.padding = '8px 2px';
+                    emptyMsg.textContent = 'No matching library videos found. Try clearing the filter or pasting a Manual Item ID below.';
+                    listEl.appendChild(emptyMsg);
+                    updatePosterAndSummary([], scannedVideos, manualNotFound);
+                    return;
+                }
+
+                candidates.forEach(function (cand) {
+                    const cid = normalizeId(cand.itemId);
+                    const row = document.createElement('label');
+                    row.style.display = 'flex';
+                    row.style.alignItems = 'flex-start';
+                    row.style.gap = '10px';
+                    row.style.padding = '7px 4px';
+                    row.style.cursor = 'pointer';
+                    row.style.borderBottom = '1px solid rgba(255,255,255,0.08)';
+
+                    const chk = document.createElement('input');
+                    chk.type = 'checkbox';
+                    chk.value = cid;
+                    chk.checked = selectedIdsSet.has(cid);
+                    chk.style.marginTop = '3px';
+                    chk.style.width = '16px';
+                    chk.style.height = '16px';
+                    chk.style.flexShrink = '0';
+                    chk.style.cursor = 'pointer';
+
+                    chk.addEventListener('change', function () {
+                        userTouchedChecks = true;
+                        if (chk.checked) {
+                            selectedIdsSet.add(cid);
+                        } else {
+                            selectedIdsSet.delete(cid);
+                        }
+                        updatePosterAndSummary(lastCandidates, scannedVideos, manualNotFound);
+                    });
+
+                    const info = document.createElement('div');
+                    info.style.flex = '1';
+                    info.style.minWidth = '0';
+
+                    const topLine = document.createElement('div');
+                    topLine.style.display = 'flex';
+                    topLine.style.alignItems = 'center';
+                    topLine.style.gap = '8px';
+                    topLine.style.flexWrap = 'wrap';
+
+                    const titleSpan = document.createElement('span');
+                    titleSpan.style.fontWeight = '600';
+                    titleSpan.textContent = cand.name || 'Unnamed';
+                    topLine.appendChild(titleSpan);
+
+                    if (cand.isBestMatch) {
+                        const badge = document.createElement('span');
+                        badge.textContent = 'Best match';
+                        badge.style.fontSize = '0.75em';
+                        badge.style.padding = '1px 7px';
+                        badge.style.borderRadius = '10px';
+                        badge.style.background = 'rgba(76, 175, 80, 0.22)';
+                        badge.style.color = '#81c784';
+                        badge.style.border = '1px solid rgba(76, 175, 80, 0.45)';
+                        topLine.appendChild(badge);
+                    }
+
+                    const subLine = document.createElement('div');
+                    subLine.style.fontSize = '0.8em';
+                    subLine.style.opacity = '0.72';
+                    subLine.style.marginTop = '2px';
+                    subLine.style.wordBreak = 'break-all';
+                    const parts = [cand.type || 'Video', cand.durationText || 'Unknown', cand.matchReason || ''];
+                    if (cand.fileName) parts.push(cand.fileName);
+                    parts.push(cid);
+                    subLine.textContent = parts.filter(Boolean).join(' · ');
+
+                    info.appendChild(topLine);
+                    info.appendChild(subLine);
+                    row.appendChild(chk);
+                    row.appendChild(info);
+                    listEl.appendChild(row);
+                });
+
+                updatePosterAndSummary(candidates, scannedVideos, manualNotFound);
+            }
+
+            // ── Detect items & show options ──────────────────────────────────
+
+            function detectAndShowItem() {
+                const statusEl  = document.getElementById('detectionStatus');
+                const posterEl  = document.getElementById('posterContainer');
                 const idField   = document.getElementById('txtManualItemId');
                 const autoChk   = document.getElementById('chkAutoDetect');
+                const searchEl  = document.getElementById('txtCandidateSearch');
 
                 const manualVal = idField.value.trim();
                 const autoVal   = autoChk.checked;
+                const searchVal = searchEl ? searchEl.value.trim() : '';
 
-                statusEl.textContent = '🔍 Detecting…';
+                statusEl.textContent = '🔍 Scanning library items…';
                 statusEl.style.color = '';
 
                 const qs = new URLSearchParams({
@@ -181,36 +364,22 @@
                     _: String(Date.now())
                 });
                 if (manualVal) qs.set('manualId', manualVal);
+                if (searchVal) qs.set('search', searchVal);
 
                 apiGet(`${API}/DetectItem?${qs.toString()}`)
                     .then(function (result) {
-                        if (!result || !result.found) {
-                            if (result && result.manualNotFound) {
-                                statusEl.textContent = '⚠️ Manual Item ID not found in library';
-                            } else if (!autoVal) {
-                                statusEl.textContent = 'ℹ️ Auto-detect disabled and no Manual Item ID set';
-                            } else {
-                                statusEl.textContent = `⚠️ Bandersnatch not found in library (scanned ${result?.scannedVideos ?? 0} videos)`;
+                        const candidates = Array.isArray(result && result.candidates) ? result.candidates : [];
+                        lastCandidates = candidates;
+
+                        // If no user selection saved yet and auto-detect is on, auto-select the closest match
+                        if (!userTouchedChecks && selectedIdsSet.size === 0 && autoVal) {
+                            const best = candidates.find(function (c) { return c.isBestMatch; });
+                            if (best && best.itemId) {
+                                selectedIdsSet.add(normalizeId(best.itemId));
                             }
-                            statusEl.style.color = '#ff9800';
-                            posterEl.style.display = 'none';
-                            return;
                         }
 
-                        const tag = result.source === 'manual' ? '📌 Manual' : '✅ Auto-detected';
-                        statusEl.textContent = `${tag}: ${result.name}`;
-                        statusEl.style.color = '#4caf50';
-
-                        if (!manualVal) {
-                            idField.value = result.itemId;
-                        }
-
-                        posterImg.onerror  = function () { posterImg.style.display = 'none'; };
-                        posterImg.onload   = function () { posterImg.style.display = ''; };
-                        posterImg.src      = ApiClient.getUrl(`Items/${result.itemId}/Images/Primary?maxHeight=200&quality=90`);
-                        nameEl.textContent = result.name;
-                        idEl.textContent   = result.itemId;
-                        posterEl.style.display = 'flex';
+                        renderCandidatesList(candidates, result?.scannedVideos ?? 0, Boolean(result?.manualNotFound));
                     })
                     .catch(function (err) {
                         const code = err && err.status ? ` [HTTP ${err.status}]` : '';
@@ -234,6 +403,18 @@
                         document.getElementById('chkAutoDetect').checked = config.AutoDetect !== false;
                         document.getElementById('txtManualItemId').value = config.ManualItemId ?? '';
 
+                        selectedIdsSet.clear();
+                        const savedList = Array.isArray(config.SelectedItemIds) ? config.SelectedItemIds : [];
+                        savedList.forEach(function (id) {
+                            const n = normalizeId(id);
+                            if (n) selectedIdsSet.add(n);
+                        });
+                        if (selectedIdsSet.size === 0 && config.ManualItemId) {
+                            const m = normalizeId(config.ManualItemId);
+                            if (m) selectedIdsSet.add(m);
+                        }
+                        userTouchedChecks = selectedIdsSet.size > 0;
+
                         detectAndShowItem();
                     })
                     .finally(function () {
@@ -248,21 +429,25 @@
                     e.preventDefault();
 
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                        config.Enabled       = document.getElementById('chkEnabled').checked;
-                        config.LeadInSeconds = parseInt(document.getElementById('txtLeadIn').value, 10) || 10;
-                        config.AutoDetect    = document.getElementById('chkAutoDetect').checked;
-                        config.ManualItemId  = document.getElementById('txtManualItemId').value.trim() || null;
+                        const checkedIds = Array.from(selectedIdsSet);
+                        const manualId   = document.getElementById('txtManualItemId').value.trim() || null;
+
+                        config.Enabled         = document.getElementById('chkEnabled').checked;
+                        config.LeadInSeconds   = parseInt(document.getElementById('txtLeadIn').value, 10) || 10;
+                        config.AutoDetect      = document.getElementById('chkAutoDetect').checked;
+                        config.ManualItemId    = manualId;
+                        config.SelectedItemIds = checkedIds;
 
                         ApiClient.updatePluginConfiguration(pluginId, config).then(function () {
                             Dashboard.processPluginConfigurationUpdateResult();
                             setTimeout(detectAndShowItem, 250);
 
-                            const savedId = config.ManualItemId;
-                            if (savedId) {
+                            const chapterTargets = getEffectiveSelectedIds();
+                            if (chapterTargets.length > 0) {
                                 const chapterStatusEl = document.getElementById('chapterStatus');
                                 chapterStatusEl.style.color = '';
                                 chapterStatusEl.textContent = '⏳ Auto-generating chapter marks…';
-                                apiPost(`${API}/GenerateChapters?itemId=${encodeURIComponent(savedId)}`)
+                                apiPost(`${API}/GenerateChapters?itemIds=${encodeURIComponent(chapterTargets.join(','))}`)
                                     .then(function (r) {
                                         chapterStatusEl.style.color = '#4caf50';
                                         chapterStatusEl.textContent =
@@ -271,7 +456,7 @@
                                     .catch(function () {
                                         chapterStatusEl.style.color = '#ff9800';
                                         chapterStatusEl.textContent =
-                                            '⚠️ Chapter generation failed — verify Item ID points to a video item.';
+                                            '⚠️ Chapter generation failed — verify selected items are playable videos.';
                                     });
                             }
                         });
@@ -280,6 +465,16 @@
 
             document.getElementById('chkAutoDetect')
                 .addEventListener('change', detectAndShowItem);
+
+            document.getElementById('btnRefreshCandidates')
+                .addEventListener('click', detectAndShowItem);
+
+            let searchDebounce = null;
+            document.getElementById('txtCandidateSearch')
+                .addEventListener('input', function () {
+                    clearTimeout(searchDebounce);
+                    searchDebounce = setTimeout(detectAndShowItem, 300);
+                });
 
             let idDebounce = null;
             document.getElementById('txtManualItemId')
@@ -294,14 +489,14 @@
                 .addEventListener('click', function () {
                     const statusEl = document.getElementById('chapterStatus');
                     const btn      = document.getElementById('btnGenerateChapters');
-                    const manualId = document.getElementById('txtManualItemId').value.trim();
+                    const targets  = getEffectiveSelectedIds();
 
                     btn.setAttribute('disabled', 'disabled');
                     statusEl.style.color = '';
                     statusEl.textContent = '⏳ Generating chapter marks…';
 
                     const url = `${API}/GenerateChapters` +
-                        (manualId ? `?itemId=${encodeURIComponent(manualId)}` : '');
+                        (targets.length > 0 ? `?itemIds=${encodeURIComponent(targets.join(','))}` : '');
 
                     apiPost(url)
                         .then(function (result) {

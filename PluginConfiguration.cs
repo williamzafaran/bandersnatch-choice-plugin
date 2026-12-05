@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MediaBrowser.Model.Plugins;
 
 namespace Jellyfin.Plugin.BandersnatchChoice
@@ -28,5 +29,10 @@ namespace Jellyfin.Plugin.BandersnatchChoice
         /// When set, auto-detection is bypassed for this specific item.
         /// </summary>
         public string? ManualItemId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the list of Jellyfin Item IDs checked in the settings page.
+        /// </summary>
+        public List<string> SelectedItemIds { get; set; } = new();
     }
 }

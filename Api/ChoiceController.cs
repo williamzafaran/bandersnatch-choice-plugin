@@ -69,10 +69,11 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             var config = BandersnatchChoicePlugin.Instance?.Configuration;
             return Content(JsonSerializer.Serialize(new
             {
-                enabled       = config?.Enabled       ?? true,
-                leadInSeconds = config?.LeadInSeconds ?? 10,
-                autoDetect    = config?.AutoDetect    ?? true,
-                manualItemId  = config?.ManualItemId
+                enabled         = config?.Enabled         ?? true,
+                leadInSeconds   = config?.LeadInSeconds   ?? 10,
+                autoDetect      = config?.AutoDetect      ?? true,
+                manualItemId    = config?.ManualItemId,
+                selectedItemIds = config?.SelectedItemIds ?? new List<string>()
             }), "application/json");
         }
 
@@ -92,13 +93,16 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
         }
 
         // ── GET /BandersnatchChoice/DetectItem ───────────────────────────────
-        // Searches the Jellyfin library for the Bandersnatch interactive cut.
-        // Supports live ?manualId=... and ?autoDetect=... query overrides.
+        // Searches the Jellyfin library for possible Bandersnatch items.
+        // Returns ranked candidates (closest match marked isBestMatch) plus top resolution info.
 
         [HttpGet("DetectItem")]
         [Authorize(Policy = "RequiresElevation")]
         [Produces("application/json")]
-        public ActionResult DetectItem([FromQuery] string? manualId, [FromQuery] bool? autoDetect)
+        public ActionResult DetectItem(
+            [FromQuery] string? manualId,
+            [FromQuery] bool? autoDetect,
+            [FromQuery] string? search)
         {
             try
             {
@@ -108,28 +112,55 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                     ? manualId.Trim()
                     : config?.ManualItemId?.Trim();
                 var allowAuto = autoDetect ?? config?.AutoDetect ?? true;
+                var configuredIds = GetConfiguredItemIds(config, explicitId);
 
-                var item = ResolveBandersnatchItem(explicitId, allowAuto, out var source, out var manualNotFound, out var scannedVideos);
+                var candidates = DiscoverCandidateItems(configuredIds, search, out var scannedVideos);
+                var bestCandidate = candidates.FirstOrDefault(c => c.IsBestMatch);
+
+                var item = ResolveBandersnatchItem(explicitId, config?.SelectedItemIds, allowAuto, out var source, out var manualNotFound, out _);
+                if (item == null && bestCandidate != null && allowAuto && string.IsNullOrWhiteSpace(explicitId))
+                {
+                    item = bestCandidate.Item;
+                    source = "auto";
+                }
+
+                var candidateDtos = candidates.Select(c => new
+                {
+                    itemId       = c.Item.Id.ToString("N"),
+                    name         = c.Item.Name ?? "Unnamed",
+                    type         = c.Item.GetType().Name,
+                    durationMs   = c.DurationMs,
+                    durationText = FormatDuration(c.DurationMs),
+                    path         = c.Item.Path,
+                    fileName     = string.IsNullOrWhiteSpace(c.Item.Path) ? null : Path.GetFileName(c.Item.Path),
+                    matchReason  = c.MatchReason,
+                    score        = c.NaturalScore,
+                    isBestMatch  = c.IsBestMatch
+                }).ToList();
+
                 if (item == null)
                 {
                     _logger.LogInformation(
-                        "[BandersnatchChoice] DetectItem found=false (explicitId={ExplicitId}, allowAuto={AllowAuto}, scannedVideos={Count})",
-                        explicitId, allowAuto, scannedVideos);
+                        "[BandersnatchChoice] DetectItem found=false (explicitId={ExplicitId}, allowAuto={AllowAuto}, scannedVideos={Count}, candidates={Candidates})",
+                        explicitId, allowAuto, scannedVideos, candidateDtos.Count);
                     return Ok(new
                     {
                         found          = false,
                         manualNotFound,
                         autoDetectOn   = allowAuto,
-                        scannedVideos
+                        scannedVideos,
+                        candidates     = candidateDtos
                     });
                 }
 
                 return Ok(new
                 {
-                    found  = true,
-                    itemId = item.Id.ToString("N"),
-                    name   = item.Name,
-                    source
+                    found         = true,
+                    itemId        = item.Id.ToString("N"),
+                    name          = item.Name,
+                    source,
+                    scannedVideos,
+                    candidates    = candidateDtos
                 });
             }
             catch (Exception ex)
@@ -139,35 +170,27 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             }
         }
 
-        // ── POST /BandersnatchChoice/GenerateChapters[?itemId=...] ───────────
-        // Writes the Bandersnatch segment map as Jellyfin chapter markers.
+        // ── POST /BandersnatchChoice/GenerateChapters[?itemId=...&itemIds=...]
+        // Writes the Bandersnatch segment map as Jellyfin chapter markers to all selected items.
 
         [HttpPost("GenerateChapters")]
         [Authorize(Policy = "RequiresElevation")]
-        public ActionResult GenerateChapters([FromQuery] string? itemId)
+        public ActionResult GenerateChapters([FromQuery] string? itemId, [FromQuery] string? itemIds)
         {
             try
             {
                 SetNoCacheHeaders();
                 var config = BandersnatchChoicePlugin.Instance?.Configuration;
-                var resolvedId = !string.IsNullOrWhiteSpace(itemId)
-                    ? itemId.Trim()
-                    : config?.ManualItemId?.Trim();
+                var targetItems = ResolveChapterTargets(itemIds, itemId, config);
 
-                var item = ResolveBandersnatchItem(resolvedId, allowAuto: true, out _, out _, out _);
-
-                if (item == null)
+                if (targetItems.Count == 0)
                 {
                     return NotFound(
-                        "Could not find the Bandersnatch interactive cut. " +
-                        "Set the Manual Item ID in plugin settings or ensure the video item is in your library.");
+                        "Could not find any Bandersnatch item. " +
+                        "Select one or more items in plugin settings or set a Manual Item ID.");
                 }
 
-                _logger.LogInformation(
-                    "[BandersnatchChoice] Generating chapter marks for '{Name}' ({Id})",
-                    item.Name, item.Id);
-
-                // Load embedded metadata
+                // Load embedded metadata once
                 var metadataJson = GetEmbeddedResourceText(
                     "Jellyfin.Plugin.BandersnatchChoice.Web.bandersnatch-metadata.json");
                 if (metadataJson == null)
@@ -187,17 +210,23 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                     .OrderBy(c => c.StartPositionTicks)
                     .ToList();
 
-                _chapterManager.SaveChapters(item.Id, chapters);
+                foreach (var target in targetItems)
+                {
+                    _logger.LogInformation(
+                        "[BandersnatchChoice] Generating {Count} chapter marks for '{Name}' ({Id})",
+                        chapters.Count, target.Name, target.Id);
+                    _chapterManager.SaveChapters(target.Id, chapters);
+                }
 
-                _logger.LogInformation(
-                    "[BandersnatchChoice] Saved {Count} chapter marks for '{Name}'.",
-                    chapters.Count, item.Name);
-
+                var primary = targetItems[0];
                 return Ok(new
                 {
                     success         = true,
-                    itemId          = item.Id.ToString("N"),
-                    itemName        = item.Name,
+                    itemId          = primary.Id.ToString("N"),
+                    itemName        = targetItems.Count == 1
+                        ? primary.Name
+                        : string.Join(", ", targetItems.Select(t => t.Name)),
+                    itemsUpdated    = targetItems.Select(t => new { itemId = t.Id.ToString("N"), name = t.Name }).ToList(),
                     chaptersWritten = chapters.Count
                 });
             }
@@ -363,15 +392,268 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             return null;
         }
 
-        private static bool MatchesBandersnatchText(BaseItem item)
+        private static bool MatchesToken(BaseItem item, string token)
         {
-            return (item.Name ?? string.Empty).Contains("Bandersnatch", StringComparison.OrdinalIgnoreCase)
-                || (item.OriginalTitle ?? string.Empty).Contains("Bandersnatch", StringComparison.OrdinalIgnoreCase)
-                || (item.Path ?? string.Empty).Contains("Bandersnatch", StringComparison.OrdinalIgnoreCase);
+            return (item.Name ?? string.Empty).Contains(token, StringComparison.OrdinalIgnoreCase)
+                || (item.OriginalTitle ?? string.Empty).Contains(token, StringComparison.OrdinalIgnoreCase)
+                || (item.Path ?? string.Empty).Contains(token, StringComparison.OrdinalIgnoreCase)
+                || item.Id.ToString("N").Contains(token, StringComparison.OrdinalIgnoreCase)
+                || item.Id.ToString("D").Contains(token, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool MatchesSearch(BaseItem item, string? search)
+        {
+            if (string.IsNullOrWhiteSpace(search))
+                return false;
+
+            // Every word entered by the user must appear anywhere in title, original title, path, or ID
+            // regardless of word order, position, or separator characters.
+            var tokens = search.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return tokens.Length > 0 && tokens.All(token => MatchesToken(item, token));
+        }
+
+        private static string FormatDuration(long durationMs)
+        {
+            if (durationMs <= 0)
+                return "Unknown length";
+
+            var totalMinutes = (int)Math.Round(durationMs / 60_000.0);
+            var hours = totalMinutes / 60;
+            var minutes = totalMinutes % 60;
+            return hours > 0 ? $"{hours}h {minutes}m" : $"{minutes}m";
+        }
+
+        private static HashSet<Guid> GetConfiguredItemIds(PluginConfiguration? config, string? explicitId)
+        {
+            var ids = new HashSet<Guid>();
+            if (!string.IsNullOrWhiteSpace(explicitId) && Guid.TryParse(explicitId, out var explicitGuid))
+                ids.Add(explicitGuid);
+
+            if (config?.SelectedItemIds != null)
+            {
+                foreach (var raw in config.SelectedItemIds)
+                {
+                    if (!string.IsNullOrWhiteSpace(raw) && Guid.TryParse(raw.Trim(), out var parsed))
+                        ids.Add(parsed);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(config?.ManualItemId) && Guid.TryParse(config.ManualItemId.Trim(), out var manualGuid))
+                ids.Add(manualGuid);
+
+            return ids;
+        }
+
+        private sealed class CandidateInfo
+        {
+            public required BaseItem Item { get; init; }
+            public long DurationMs { get; init; }
+            public long DurationDiff { get; init; }
+            public int NaturalScore { get; init; }
+            public bool IsConfigured { get; init; }
+            public required string MatchReason { get; init; }
+            public bool IsBestMatch { get; set; }
+        }
+
+        private List<CandidateInfo> DiscoverCandidateItems(
+            HashSet<Guid> configuredIds,
+            string? search,
+            out int scannedVideos)
+        {
+            var videoItems = _libraryManager
+                .GetItemList(new InternalItemsQuery { Recursive = true })
+                .OfType<Video>()
+                .Where(v => !v.IsVirtualItem)
+                .ToList();
+
+            scannedVideos = videoItems.Count;
+
+            // Ensure configured items exist in the pool even if outside Video query
+            var poolById = new Dictionary<Guid, BaseItem>();
+            foreach (var v in videoItems)
+                poolById[v.Id] = v;
+
+            foreach (var id in configuredIds)
+            {
+                if (!poolById.ContainsKey(id))
+                {
+                    var item = _libraryManager.GetItemById(id);
+                    if (item != null)
+                        poolById[item.Id] = item;
+                }
+            }
+
+            var hasSearch = !string.IsNullOrWhiteSpace(search);
+            var scored = new List<CandidateInfo>(poolById.Count);
+
+            foreach (var item in poolById.Values)
+            {
+                var durMs = (item.RunTimeTicks ?? 0) / 10_000L;
+                var diff = durMs > 0 ? Math.Abs(durMs - BandersnatchDurationMs) : long.MaxValue;
+                var hasBandersnatch = MatchesToken(item, "Bandersnatch");
+                var hasBlackMirror = MatchesToken(item, "Black") && MatchesToken(item, "Mirror");
+                var matchesSearch = MatchesSearch(item, search);
+                var isConfigured = configuredIds.Contains(item.Id);
+
+                int naturalScore = 0;
+                string reason = "Library video";
+
+                if (hasBandersnatch && durMs > 0 && diff <= DurationToleranceMs)
+                {
+                    naturalScore = 500;
+                    reason = "Title/path + ~5h 12m";
+                }
+                else if (durMs > 0 && diff <= ExactDurationToleranceMs)
+                {
+                    naturalScore = 450;
+                    reason = "Exact ~5h 12m duration";
+                }
+                else if (hasBandersnatch && durMs == 0)
+                {
+                    naturalScore = 400;
+                    reason = "Title/path match (runtime pending)";
+                }
+                else if (hasBandersnatch)
+                {
+                    naturalScore = 350;
+                    reason = "Title/path match";
+                }
+                else if ((hasBlackMirror && durMs >= 5_400_000) || (durMs > 0 && diff <= 2_700_000))
+                {
+                    naturalScore = 250;
+                    reason = "Black Mirror / ~5h 12m candidate";
+                }
+                else if (hasBlackMirror)
+                {
+                    naturalScore = 200;
+                    reason = "Black Mirror match";
+                }
+                else if (durMs >= 7_200_000)
+                {
+                    naturalScore = 150;
+                    reason = "Long video (2h+)";
+                }
+                else if (matchesSearch)
+                {
+                    naturalScore = 100;
+                    reason = "Search match";
+                }
+                else if (isConfigured)
+                {
+                    reason = "Saved selection";
+                }
+
+                if (hasSearch && !matchesSearch)
+                    continue;
+
+                scored.Add(new CandidateInfo
+                {
+                    Item         = item,
+                    DurationMs   = durMs,
+                    DurationDiff = diff,
+                    NaturalScore = naturalScore,
+                    IsConfigured = isConfigured,
+                    MatchReason  = reason
+                });
+            }
+
+            List<CandidateInfo> results;
+            if (hasSearch)
+            {
+                results = scored
+                    .OrderByDescending(c => c.NaturalScore)
+                    .ThenByDescending(c => c.IsConfigured)
+                    .ThenBy(c => c.DurationDiff)
+                    .ThenByDescending(c => c.DurationMs)
+                    .ThenBy(c => c.Item.Name)
+                    .Take(25)
+                    .ToList();
+            }
+            else
+            {
+                var strongAndSaved = scored
+                    .Where(c => c.NaturalScore > 0 || c.IsConfigured)
+                    .OrderByDescending(c => c.NaturalScore)
+                    .ThenByDescending(c => c.IsConfigured)
+                    .ThenBy(c => c.DurationDiff)
+                    .ThenByDescending(c => c.DurationMs)
+                    .ThenBy(c => c.Item.Name)
+                    .Take(25)
+                    .ToList();
+
+                results = strongAndSaved;
+
+                // Ensure the user still sees library options if fewer than 8 plausible candidates matched
+                if (results.Count < 8)
+                {
+                    var existing = new HashSet<Guid>(results.Select(r => r.Item.Id));
+                    var fallbacks = scored
+                        .Where(c => !existing.Contains(c.Item.Id))
+                        .OrderByDescending(c => c.DurationMs)
+                        .ThenBy(c => c.Item.Name)
+                        .Take(8 - results.Count);
+                    results.AddRange(fallbacks);
+                }
+            }
+
+            if (results.Count > 0 && results[0].NaturalScore >= 200)
+                results[0].IsBestMatch = true;
+
+            return results;
+        }
+
+        private List<BaseItem> ResolveChapterTargets(
+            string? itemIdsParam,
+            string? itemIdParam,
+            PluginConfiguration? config)
+        {
+            var targets = new List<BaseItem>();
+            var seen = new HashSet<Guid>();
+
+            void AddByIdString(string? raw)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) return;
+                foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (Guid.TryParse(part, out var guid) && seen.Add(guid))
+                    {
+                        var found = _libraryManager.GetItemById(guid);
+                        if (found != null) targets.Add(found);
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(itemIdsParam))
+            {
+                AddByIdString(itemIdsParam);
+            }
+            else if (!string.IsNullOrWhiteSpace(itemIdParam))
+            {
+                AddByIdString(itemIdParam);
+            }
+            else
+            {
+                if (config?.SelectedItemIds != null)
+                {
+                    foreach (var id in config.SelectedItemIds)
+                        AddByIdString(id);
+                }
+                AddByIdString(config?.ManualItemId);
+            }
+
+            if (targets.Count > 0)
+                return targets;
+
+            var autoItem = ResolveBandersnatchItem(null, null, allowAuto: true, out _, out _, out _);
+            if (autoItem != null)
+                targets.Add(autoItem);
+
+            return targets;
         }
 
         private BaseItem? ResolveBandersnatchItem(
             string? explicitId,
+            IEnumerable<string>? selectedIds,
             bool allowAuto,
             out string source,
             out bool manualNotFound,
@@ -397,52 +679,34 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                 return null;
             }
 
+            if (selectedIds != null)
+            {
+                foreach (var raw in selectedIds)
+                {
+                    if (!string.IsNullOrWhiteSpace(raw) && Guid.TryParse(raw.Trim(), out var selGuid))
+                    {
+                        var selectedItem = _libraryManager.GetItemById(selGuid);
+                        if (selectedItem != null)
+                        {
+                            source = "selected";
+                            return selectedItem;
+                        }
+                    }
+                }
+            }
+
             if (!allowAuto)
                 return null;
 
-            // Query all library items without IncludeItemTypes SQL restriction, then filter to playable Video entities
-            var videoItems = _libraryManager
-                .GetItemList(new InternalItemsQuery { Recursive = true })
-                .OfType<Video>()
-                .Where(v => !v.IsVirtualItem)
-                .ToList();
-
-            scannedVideos = videoItems.Count;
-            if (videoItems.Count == 0)
-                return null;
-
-            var textMatches = videoItems.Where(MatchesBandersnatchText).ToList();
-
-            // Tier 1: Name/OriginalTitle/Path contains "Bandersnatch" AND duration within ±30 min of 5h 12m 14s
-            var tier1 = textMatches
-                .Where(v => (v.RunTimeTicks ?? 0) > 0)
-                .Select(v => new { Item = v, Diff = Math.Abs((v.RunTimeTicks!.Value / 10_000L) - BandersnatchDurationMs) })
-                .Where(x => x.Diff <= DurationToleranceMs)
-                .OrderBy(x => x.Diff)
-                .Select(x => x.Item)
-                .FirstOrDefault();
-
-            // Tier 2: Any video within ±3 min of 5h 12m 14s (covers localized titles like non-English metadata)
-            var tier2 = tier1 == null
-                ? videoItems
-                    .Where(v => (v.RunTimeTicks ?? 0) > 0)
-                    .Select(v => new { Item = v, Diff = Math.Abs((v.RunTimeTicks!.Value / 10_000L) - BandersnatchDurationMs) })
-                    .Where(x => x.Diff <= ExactDurationToleranceMs)
-                    .OrderBy(x => x.Diff)
-                    .Select(x => x.Item)
-                    .FirstOrDefault()
-                : null;
-
-            // Tier 3: Title/path match with unscanned runtime (0/null) or longest matching Bandersnatch video
-            var item = tier1
-                ?? tier2
-                ?? textMatches.FirstOrDefault(v => (v.RunTimeTicks ?? 0) == 0)
-                ?? textMatches.OrderByDescending(v => v.RunTimeTicks ?? 0).FirstOrDefault();
-
-            if (item != null)
+            var candidates = DiscoverCandidateItems(new HashSet<Guid>(), null, out scannedVideos);
+            var best = candidates.FirstOrDefault(c => c.IsBestMatch);
+            if (best != null)
+            {
                 source = "auto";
+                return best.Item;
+            }
 
-            return item;
+            return null;
         }
 
         // ── GET /BandersnatchChoice/Status ───────────────────────────────────
@@ -489,7 +753,8 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                     config.Enabled,
                     config.LeadInSeconds,
                     config.AutoDetect,
-                    config.ManualItemId
+                    config.ManualItemId,
+                    config.SelectedItemIds
                 }
             }, new JsonSerializerOptions { WriteIndented = true }), "application/json");
         }
