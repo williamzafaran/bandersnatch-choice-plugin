@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
@@ -28,6 +29,7 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
         private readonly ILogger<ChoiceController> _logger;
         private readonly ILibraryManager _libraryManager;
         private readonly IChapterManager _chapterManager;
+        private readonly IUserManager _userManager;
 
         // Full interactive cut: ~5h 12m 14s (±30 min tolerance for re-encodes/frame rates)
         private const long BandersnatchDurationMs = 18_734_000;
@@ -36,11 +38,13 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
         public ChoiceController(
             ILogger<ChoiceController> logger,
             ILibraryManager libraryManager,
-            IChapterManager chapterManager)
+            IChapterManager chapterManager,
+            IUserManager userManager)
         {
             _logger         = logger;
             _libraryManager = libraryManager;
             _chapterManager = chapterManager;
+            _userManager    = userManager;
         }
 
         // ── GET /BandersnatchChoice/Metadata ────────────────────────────────
@@ -199,8 +203,83 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
             }
         }
 
+        // ── GET / POST / DELETE /BandersnatchChoice/Progress ────────────────
+        // Persists Bandersnatch timeline/choices history strictly per Jellyfin user + item.
+
+        [HttpGet("Progress")]
+        [Authorize]
+        [Produces("application/json")]
+        public ActionResult GetProgress([FromQuery] string itemId, [FromQuery] string? userId)
+        {
+            SetNoCacheHeaders();
+            var path = GetUserProgressFilePath(itemId, userId);
+            if (path == null)
+                return BadRequest("Valid user and itemId are required.");
+
+            if (!System.IO.File.Exists(path))
+                return Ok(new { found = false });
+
+            try
+            {
+                var json = System.IO.File.ReadAllText(path);
+                using var doc = JsonDocument.Parse(json);
+                return Ok(new { found = true, state = doc.RootElement.Clone() });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "[BandersnatchChoice] Failed reading progress file {Path}", path);
+                return Ok(new { found = false });
+            }
+        }
+
+        [HttpPost("Progress")]
+        [Authorize]
+        [Produces("application/json")]
+        public ActionResult SaveProgress(
+            [FromQuery] string itemId,
+            [FromQuery] string? userId,
+            [FromBody] JsonElement state)
+        {
+            SetNoCacheHeaders();
+            var path = GetUserProgressFilePath(itemId, userId);
+            if (path == null)
+                return BadRequest("Valid user and itemId are required.");
+
+            try
+            {
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+
+                var tmp = path + ".tmp";
+                System.IO.File.WriteAllText(tmp, state.GetRawText());
+                System.IO.File.Move(tmp, path, overwrite: true);
+                return Ok(new { saved = true });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[BandersnatchChoice] Failed saving progress file {Path}", path);
+                return StatusCode(500, ex.Message);
+            }
+        }
+
+        [HttpDelete("Progress")]
+        [Authorize]
+        public ActionResult ResetProgress([FromQuery] string itemId, [FromQuery] string? userId)
+        {
+            SetNoCacheHeaders();
+            var path = GetUserProgressFilePath(itemId, userId);
+            if (path == null)
+                return BadRequest("Valid user and itemId are required.");
+
+            if (System.IO.File.Exists(path))
+                System.IO.File.Delete(path);
+
+            return Ok(new { reset = true });
+        }
+
         // ── POST /BandersnatchChoice/ClearCache ──────────────────────────────
-        // Rotates asset cache-buster tags in Jellyfin's index.html.
+        // Rotates asset cache-buster tags in Jellyfin's index.html and clears saved server progress.
 
         [HttpPost("ClearCache")]
         [Authorize(Policy = "RequiresElevation")]
@@ -213,13 +292,28 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                 if (plugin == null)
                     return StatusCode(500, "Plugin instance unavailable.");
 
+                var deletedStateFiles = 0;
+                if (Directory.Exists(plugin.StateDirectory))
+                {
+                    foreach (var file in Directory.EnumerateFiles(plugin.StateDirectory, "*.json"))
+                    {
+                        try
+                        {
+                            System.IO.File.Delete(file);
+                            deletedStateFiles++;
+                        }
+                        catch { /* best effort */ }
+                    }
+                }
+
                 var (updated, cacheTag, indexPath, error) = plugin.RefreshWebAssets(forceNewTag: true);
                 return Ok(new
                 {
-                    success   = error == null,
+                    success = error == null,
                     updated,
                     cacheTag,
                     indexPath,
+                    deletedStateFiles,
                     error
                 });
             }
@@ -228,6 +322,40 @@ namespace Jellyfin.Plugin.BandersnatchChoice.Api
                 _logger.LogError(ex, "[BandersnatchChoice] ClearCache error");
                 return StatusCode(500, ex.Message);
             }
+        }
+
+        private string? GetUserProgressFilePath(string? itemId, string? fallbackUserId)
+        {
+            var plugin = BandersnatchChoicePlugin.Instance;
+            if (plugin == null) return null;
+
+            if (string.IsNullOrWhiteSpace(itemId) || !Guid.TryParse(itemId.Trim(), out var itemGuid))
+                return null;
+
+            var userGuid = ResolveAuthenticatedUserId(fallbackUserId);
+            if (userGuid == null)
+                return null;
+
+            return Path.Combine(plugin.StateDirectory, $"{userGuid.Value:N}_{itemGuid:N}.json");
+        }
+
+        private Guid? ResolveAuthenticatedUserId(string? fallbackUserId)
+        {
+            var claimVal = User.FindFirst("Jellyfin-UserId")?.Value
+                ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                ?? User.FindFirst("sub")?.Value;
+            if (Guid.TryParse(claimVal, out var claimGuid) && claimGuid != Guid.Empty)
+                return claimGuid;
+
+            if (!string.IsNullOrWhiteSpace(fallbackUserId)
+                && Guid.TryParse(fallbackUserId.Trim(), out var qGuid)
+                && qGuid != Guid.Empty
+                && _userManager.GetUserById(qGuid) != null)
+            {
+                return qGuid;
+            }
+
+            return null;
         }
 
         private BaseItem? ResolveBandersnatchItem(

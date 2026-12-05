@@ -55,6 +55,11 @@ namespace Jellyfin.Plugin.BandersnatchChoice
         /// </summary>
         public static BandersnatchChoicePlugin? Instance { get; private set; }
 
+        /// <summary>
+        /// Directory for per-user Bandersnatch story progress files.
+        /// </summary>
+        public string StateDirectory => Path.Combine(_applicationPaths.PluginConfigurationsPath, "BandersnatchChoiceState");
+
         /// <inheritdoc />
         public IEnumerable<PluginPageInfo> GetPages()
         {

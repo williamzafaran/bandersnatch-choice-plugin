@@ -164,7 +164,8 @@
         if (myToken !== appearanceToken || video !== videoEl) return;
         if (!metadata || !metadata.segments) { console.error('[Bandersnatch] Metadata load failed.'); return; }
 
-        loadSessionState();
+        await loadSessionState();
+        if (myToken !== appearanceToken || video !== videoEl) return;
         createOverlays();
         attachVideoListeners();
         startControlsObserver();
@@ -321,11 +322,34 @@
         } catch { return null; }
     }
 
+    function getCurrentUserId() {
+        try {
+            const uid = window.ApiClient?.getCurrentUserId?.();
+            if (uid) return normalizeId(uid);
+        } catch { /* ignore */ }
+        try {
+            const raw = localStorage.getItem('jellyfin_credentials');
+            const uid = raw ? JSON.parse(raw)?.Servers?.[0]?.UserId : null;
+            if (uid) return normalizeId(uid);
+        } catch { /* ignore */ }
+        return null;
+    }
+
+    function authHeaders(extra = {}) {
+        const headers = { ...extra };
+        const tok = getAuthToken();
+        if (tok) headers['X-Emby-Authorization'] = `MediaBrowser Token="${tok}", Client="BandersnatchChoice"`;
+        return headers;
+    }
+
     // ================================================================
-    // SESSION STATE & PRECONDITION EVALUATOR
+    // SESSION STATE & PRECONDITION EVALUATOR (PER-JELLYFIN-USER)
     // ================================================================
 
-    function stateKey() { return `bc_state_v2_${currentItemId}`; }
+    function stateKey() {
+        const uid = getCurrentUserId() || 'anon';
+        return `bc_state_v2_${uid}_${currentItemId}`;
+    }
 
     function cloneState(obj) {
         return JSON.parse(JSON.stringify(obj || {}));
@@ -335,38 +359,78 @@
         return cloneState(metadata?.initialState ?? {});
     }
 
-    function loadSessionState() {
+    function applyLoadedState(p) {
+        if (!p || !p.currentSegmentId || !Array.isArray(p.segmentHistory) || !metadata.segments[p.currentSegmentId]) {
+            return false;
+        }
+        currentSegmentId  = p.currentSegmentId;
+        segmentHistory    = p.segmentHistory;
+        stateFlags        = { ...initialStateSnapshot(), ...(p.stateFlags ?? {}) };
+        currentEntryState = cloneState(p.currentEntryState ?? stateFlags);
+        appliedImpressions.clear();
+        completedMoments.clear();
+        return true;
+    }
+
+    async function loadSessionState() {
+        const uid = getCurrentUserId();
+        // 1. Prefer server-side per-user Jellyfin progress (cross-device & isolated per user)
+        if (uid && getAuthToken()) {
+            try {
+                const qs = new URLSearchParams({ itemId: currentItemId, userId: uid, t: String(Date.now()) });
+                const r = await fetch(apiUrl(`${API}/Progress?${qs.toString()}`), {
+                    headers: authHeaders(),
+                    cache: 'no-store'
+                });
+                if (r.ok) {
+                    const data = await r.json();
+                    if (data?.found && applyLoadedState(data.state)) {
+                        try { localStorage.setItem(stateKey(), JSON.stringify(data.state)); } catch { /* ignore */ }
+                        console.log('[Bandersnatch] User session resumed from Jellyfin server at', currentSegmentId);
+                        buildTimeline();
+                        return;
+                    }
+                }
+            } catch { /* offline / fallback to user-scoped localStorage */ }
+        }
+
+        // 2. Fallback: user-scoped browser localStorage
         try {
             const stored = localStorage.getItem(stateKey());
-            if (stored) {
-                const p = JSON.parse(stored);
-                if (p.currentSegmentId && Array.isArray(p.segmentHistory)
-                    && metadata.segments[p.currentSegmentId]) {
-                    currentSegmentId  = p.currentSegmentId;
-                    segmentHistory    = p.segmentHistory;
-                    stateFlags        = { ...initialStateSnapshot(), ...(p.stateFlags ?? {}) };
-                    currentEntryState = cloneState(p.currentEntryState ?? stateFlags);
-                    appliedImpressions.clear();
-                    completedMoments.clear();
-                    console.log('[Bandersnatch] Session resumed at', currentSegmentId);
-                    buildTimeline();
-                    return;
-                }
+            if (stored && applyLoadedState(JSON.parse(stored))) {
+                console.log('[Bandersnatch] User session resumed from localStorage at', currentSegmentId);
+                buildTimeline();
+                return;
             }
         } catch { /* ignore */ }
+
         resetToStart();
     }
 
     function saveSessionState() {
+        const payload = {
+            currentSegmentId,
+            segmentHistory,
+            stateFlags,
+            currentEntryState
+        };
+
         try {
-            const payload = {
-                currentSegmentId,
-                segmentHistory,
-                stateFlags,
-                currentEntryState
-            };
             localStorage.setItem(stateKey(), JSON.stringify(payload));
         } catch { /* ignore */ }
+
+        const uid = getCurrentUserId();
+        if (uid && getAuthToken()) {
+            const qs = new URLSearchParams({ itemId: currentItemId, userId: uid });
+            try {
+                fetch(apiUrl(`${API}/Progress?${qs.toString()}`), {
+                    method: 'POST',
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify(payload),
+                    keepalive: true
+                }).catch(() => { /* ignore network errors during unload */ });
+            } catch { /* ignore */ }
+        }
     }
 
     function resetToStart() {
